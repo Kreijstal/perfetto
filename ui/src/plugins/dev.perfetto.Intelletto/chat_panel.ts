@@ -103,6 +103,18 @@ function autoResize(el: HTMLTextAreaElement) {
   el.style.height = `${el.scrollHeight}px`;
 }
 
+// Look up the configured context window size (in tokens) for a model, if any.
+function getContextWindow(
+  model: ModelPath,
+  gateway: LlmGateway,
+): number | undefined {
+  return gateway
+    .listModels()
+    .find(
+      (m) => m.model.id === model.modelId && m.provider.id === model.providerId,
+    )?.model.contextWindow;
+}
+
 /**
  * The Intelletto chat panel: a pure view over a ChatSession. Renders the
  * transcript, input box, model header, and context strip.
@@ -120,6 +132,35 @@ export class ChatPanel implements m.ClassComponent<ChatPanelAttrs> {
   private stickToBottom = true;
   // Whether the conversation picker popup is open.
   private conversationsOpen = false;
+
+  private renderTokenSize(totalTokens: number): m.Children {
+    if (totalTokens < 1000) {
+      return `${totalTokens} tokens`;
+    } else if (totalTokens < 1000000) {
+      return `${(totalTokens / 1000).toFixed(1)}k`;
+    } else {
+      return `${(totalTokens / 1000000).toFixed(1)}M`;
+    }
+  }
+
+  // Render the token readout: a percentage of the model's context window when
+  // its size is known, else the raw token count.
+  private renderTokens(
+    totalTokens: number,
+    contextWindow: number | undefined,
+  ): m.Children {
+    const ktok = `${(totalTokens / 1000).toFixed(1)} ktok`;
+    if (contextWindow === undefined) {
+      return m('.pf-intelletto__tokens', ktok);
+    }
+    const pct = (totalTokens / contextWindow) * 100;
+    return m(
+      '.pf-intelletto__tokens',
+      {title: `${ktok} of ${(contextWindow / 1000).toFixed(1)} ktok`},
+      `${pct.toFixed(1)}% of `,
+      this.renderTokenSize(contextWindow),
+    );
+  }
 
   view({attrs}: m.CVnode<ChatPanelAttrs>): m.Children {
     const {session, selectedModelSetting, gateway} = attrs;
@@ -295,9 +336,9 @@ export class ChatPanel implements m.ClassComponent<ChatPanelAttrs> {
               m(
                 '.pf-intelletto__prompt-toolbar',
                 session.totalTokens !== undefined
-                  ? m(
-                      '.pf-intelletto__tokens',
-                      `${(session.totalTokens / 1000).toFixed(1)} ktok`,
+                  ? this.renderTokens(
+                      session.totalTokens,
+                      getContextWindow(currentModel, gateway),
                     )
                   : null,
                 this.renderModelPicker(
