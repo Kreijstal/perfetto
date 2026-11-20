@@ -19,6 +19,7 @@ import type {Setting} from '../../public/settings';
 import type {ZodRawShape} from 'zod';
 import type {PerfettoPlugin, PluginStatus} from '../../public/plugin';
 import type {Trace} from '../../public/trace';
+import {Time} from '../../base/time';
 import LlmPlugin from '../dev.perfetto.Llm';
 import type {ModelPath} from '../dev.perfetto.Llm/gateway';
 import QueryPagePlugin from '../dev.perfetto.QueryPage';
@@ -38,6 +39,7 @@ import {
   registerCoreContextProviders,
 } from './context';
 import {registerCoreTools} from './core_tools';
+import {type Evidence, EvidenceStore} from './evidence';
 import {registerTimelineTools} from './timeline_tools';
 import {ToolRegistry} from './tools';
 import {registerWebMCPTools} from './webmcp';
@@ -142,6 +144,7 @@ export default class IntellettoPlugin
           context: getContext(),
           selectedModelSetting,
           conversations: store.list(),
+          onEvidence: (ev) => IntellettoPlugin.activeInstance?.openEvidence(ev),
           onNewSession: () => {
             if (IntellettoPlugin.session?.loading) {
               IntellettoPlugin.session.cancel();
@@ -194,8 +197,11 @@ export default class IntellettoPlugin
   // panel samples it for the context strip and the prompt.
   private readonly context = new ContextRegistry();
 
+  // Queries the assistant has run, so evidence chips citing them can be
+  // reopened. Trace-scoped, so ids survive starting a new chat session.
+  private readonly evidence = new EvidenceStore();
   constructor(private readonly trace: Trace) {
-    registerCoreTools(this.tools, this.trace);
+    registerCoreTools(this.tools, this.trace, this.evidence);
     registerTimelineTools(this.tools, this.trace);
     registerCoreContextProviders(this.context, this.trace);
     if (
@@ -229,6 +235,33 @@ export default class IntellettoPlugin
    */
   registerContextProvider(provider: ContextProviderRegistration): void {
     this.context.registerContextProvider(provider);
+  }
+
+  // Show the user the evidence behind an evidence chip they clicked.
+  private openEvidence(ev: Evidence): void {
+    switch (ev.kind) {
+      case 'query': {
+        const sql = this.evidence.getQuery(ev.id);
+        if (sql === undefined) return;
+        this.trace.plugins
+          .getPlugin(QueryPagePlugin)
+          .addQueryResultsTab({query: sql, title: `Evidence ${ev.id}`});
+        return;
+      }
+      case 'event':
+        this.trace.selection.selectSqlEvent(ev.table, ev.id, {
+          scrollToSelection: true,
+          switchToCurrentSelectionTab: true,
+        });
+        return;
+      case 'range':
+        this.trace.timeline.panSpanIntoView(
+          Time.fromRaw(ev.start),
+          Time.fromRaw(ev.end),
+          {align: 'zoom'},
+        );
+        return;
+    }
   }
 
   /** Register trace-scoped tools (Data Explorer, WebMCP) for a loaded trace. */
