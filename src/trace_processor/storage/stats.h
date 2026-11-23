@@ -844,6 +844,10 @@ namespace perfetto::trace_processor::stats {
   F(winscope_protolog_param_mismatch,                                          \
                                           kSingle,  kInfo,     kAnalysis, Scope::kMachineAndTrace,      \
       "Message had mismatching parameters!"),                                  \
+  F(winscope_protolog_view_config_duplicate_bytes,                             \
+                                          kSingle,  kInfo,     kAnalysis, Scope::kMachineAndTrace,      \
+      "Total inner protobuf payload bytes of duplicate MessageData and "       \
+      "Group entries across ProtoLogViewerConfig packets."),                   \
   F(winscope_viewcapture_parse_errors,                                         \
                                           kSingle,  kError,    kAnalysis, Scope::kMachineAndTrace,      \
       "ViewCapture packet has unknown fields, which results in some "          \

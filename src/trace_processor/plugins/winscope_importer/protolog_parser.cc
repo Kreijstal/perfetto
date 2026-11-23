@@ -158,26 +158,40 @@ void ProtoLogParser::ParseAndAddViewerConfigToMessageDecoder(
   winscope::ProtoLogMessageDecoder& protolog_message_decoder =
       context_->protolog_message_decoder_;
 
+  int64_t duplicate_bytes = 0;
+
   for (auto it = protolog_viewer_config.groups(); it; ++it) {
+    protozero::ConstBytes group_bytes = *it;
     com::android::internal::pbzero::ProtoLogViewerConfig::Group::Decoder group(
-        *it);
-    protolog_message_decoder.TrackGroup(group.id(), group.tag().ToStdString());
+        group_bytes);
+    if (!protolog_message_decoder.TrackGroup(group.id(),
+                                             group.tag().ToStdString())) {
+      duplicate_bytes += static_cast<int64_t>(group_bytes.size);
+    }
   }
 
   for (auto it = protolog_viewer_config.messages(); it; ++it) {
+    protozero::ConstBytes message_bytes = *it;
     com::android::internal::pbzero::ProtoLogViewerConfig::MessageData::Decoder
-        message_data(*it);
+        message_data(message_bytes);
 
     std::optional<std::string> location = std::nullopt;
     if (message_data.has_location()) {
       location = message_data.location().ToStdString();
     }
 
-    protolog_message_decoder.TrackMessage(
-        message_data.message_id(),
-        static_cast<ProtoLogLevel>(message_data.level()),
-        message_data.group_id(), message_data.message().ToStdString(),
-        location);
+    if (!protolog_message_decoder.TrackMessage(
+            message_data.message_id(),
+            static_cast<ProtoLogLevel>(message_data.level()),
+            message_data.group_id(), message_data.message().ToStdString(),
+            location)) {
+      duplicate_bytes += static_cast<int64_t>(message_bytes.size);
+    }
+  }
+
+  if (duplicate_bytes > 0) {
+    context_->trace_processor_context_->stats_tracker->IncrementStats(
+        stats::winscope_protolog_view_config_duplicate_bytes, duplicate_bytes);
   }
 }
 
