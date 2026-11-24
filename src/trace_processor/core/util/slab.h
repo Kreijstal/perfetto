@@ -94,6 +94,14 @@ class Slab {
     return Slab<uint8_t>(reinterpret_cast<uint8_t*>(data_.release()), bytes);
   }
 
+  // Takes `size` elements at `data`, allocated with base::AlignedAlloc(). The
+  // caller must already have freed what the slab held before.
+  void Replace(T* data, uint64_t size) {
+    data_.release();
+    data_.reset(data);
+    size_ = size;
+  }
+
   // Returns a pointer to the underlying data.
   PERFETTO_ALWAYS_INLINE const T* data() const { return data_.get(); }
   PERFETTO_ALWAYS_INLINE T* data() { return data_.get(); }
