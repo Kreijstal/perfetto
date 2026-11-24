@@ -52,6 +52,9 @@ class Pipeline final : public Source {
 
   std::unique_ptr<OperatorState> MakeState(Context&) const override;
   RowBatch* Next(RowBatch& scratch, OperatorState& state) const override;
+
+  // As Next(): a pipeline outputs batches it holds, so needs no scratch.
+  RowBatch* Next(OperatorState& state) const;
   bool GetData(RowBatch& out, OperatorState& state) const override;
   void Rewind(OperatorState& state) const override;
   base::Status status(const OperatorState& state) const override;
