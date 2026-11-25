@@ -42,15 +42,6 @@ NameId NameTable::Intern(std::string_view text) {
   return id;
 }
 
-PlanNode::PlanNode(std::unique_ptr<PlanOperation> operation,
-                   std::vector<PlanNodeId> inputs)
-    : children_(std::move(inputs)), operation_(std::move(operation)) {}
-
-PlanNode::~PlanNode() = default;
-
-PlanNode::PlanNode(PlanNode&&) noexcept = default;
-PlanNode& PlanNode::operator=(PlanNode&&) noexcept = default;
-
 void LogicalPlan::Bypass(PlanNodeId node) {
   PlanNodeId input = nodes_[node].children()[0];
   for (PlanNode& other : nodes_) {
@@ -64,8 +55,6 @@ void LogicalPlan::Bypass(PlanNodeId node) {
     root_ = input;
   }
 }
-
-PlanOperation::~PlanOperation() = default;
 
 void PlanOperation::MoveSqlSourcesToDataframeArgs(const NameTable&,
                                                   std::vector<std::string>*) {}

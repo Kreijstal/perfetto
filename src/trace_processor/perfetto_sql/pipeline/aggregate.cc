@@ -29,13 +29,12 @@
 
 namespace perfetto::trace_processor::pipeline {
 
-void PruneAggregates(std::vector<Aggregate>* aggregates,
+void PruneAggregates(core::ArenaSpan<Aggregate>* aggregates,
                      std::vector<bool>* needed) {
-  aggregates->erase(std::remove_if(aggregates->begin(), aggregates->end(),
-                                   [&](const Aggregate& agg) {
-                                     return !(*needed)[agg.output];
-                                   }),
-                    aggregates->end());
+  Aggregate* end = std::remove_if(
+      aggregates->begin(), aggregates->end(),
+      [&](const Aggregate& agg) { return !(*needed)[agg.output]; });
+  aggregates->Shrink(static_cast<uint32_t>(end - aggregates->begin()));
   for (const Aggregate& agg : *aggregates) {
     if (agg.reads_column()) {
       (*needed)[agg.column] = true;
@@ -43,7 +42,7 @@ void PruneAggregates(std::vector<Aggregate>* aggregates,
   }
 }
 
-void AddAggregateNeeds(const std::vector<Aggregate>& aggregates,
+void AddAggregateNeeds(core::ArenaSpan<Aggregate> aggregates,
                        InputNeeds* needs) {
   for (const Aggregate& agg : aggregates) {
     if (agg.reads_column()) {
@@ -54,7 +53,7 @@ void AddAggregateNeeds(const std::vector<Aggregate>& aggregates,
 
 core::ArenaSpan<core::exec::AggregateCall> LowerAggregates(
     Lowering* c,
-    const std::vector<Aggregate>& aggregates) {
+    core::ArenaSpan<Aggregate> aggregates) {
   auto calls = c->arena().NewSpan<core::exec::AggregateCall>(
       static_cast<uint32_t>(aggregates.size()));
   for (uint32_t i = 0; i < aggregates.size(); ++i) {
@@ -74,7 +73,7 @@ core::ArenaSpan<core::exec::AggregateCall> LowerAggregates(
   return calls;
 }
 
-void SerializeAggregates(PlanCodec& c, std::vector<Aggregate>* aggregates) {
+void SerializeAggregates(PlanCodec& c, core::ArenaSpan<Aggregate>* aggregates) {
   c.Vec(aggregates);
 }
 

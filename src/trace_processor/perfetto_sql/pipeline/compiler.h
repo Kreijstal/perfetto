@@ -143,9 +143,13 @@ class Compiler {
 
   // Appends an operation and makes it the plan root; does not update scope.
   template <typename T>
-  PlanNodeId AddNode(T operation, std::vector<PlanNodeId> children = {}) {
-    return plan_.AddNode(std::move(operation), std::move(children));
+  PlanNodeId AddNode(const T& operation,
+                     const std::vector<PlanNodeId>& children = {}) {
+    return plan_.AddNode(operation, children);
   }
+
+  // The arena the plan's operations, and everything they hold, are made in.
+  core::Arena& arena() { return plan_.arena(); }
 
   // ---------------------------------------------------------------------------
   // Name resolution and expression checks
