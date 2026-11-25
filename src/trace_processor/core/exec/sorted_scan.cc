@@ -160,9 +160,13 @@ Range SortedSearches::FindIdEq(const Context& context, Range rows) const {
   return range;
 }
 
+RowBatch* SortedScan::Next(RowBatch& scratch, OperatorState& state) const {
+  return GetData(scratch, state) ? &scratch : nullptr;
+}
+
 bool SortedScan::GetData(RowBatch& out, OperatorState& state) const {
   State& s = state.Cast<State>();
-  if (PERFETTO_UNLIKELY(!s.searched)) {
+  if (!s.searched) {
     s.reader.Start(searches_.Find(*s.context, {0, row_count_}), direction_);
     s.searched = true;
   }

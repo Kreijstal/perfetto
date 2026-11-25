@@ -183,15 +183,6 @@ void DataframeWindows::Gather(base::Span<const uint32_t> rows,
   out.SetRowCount(static_cast<uint32_t>(rows.size()));
 }
 
-void DataframeWindows::Fill(uint32_t from, uint32_t count, RowBatch& out) {
-  // Only the windows move: the views stay as they were lent.
-  for (ColumnView& view : lent_) {
-    view.set_start(from);
-  }
-  out.SetColumns(lent_, buffers_);
-  out.SetRowCount(count);
-}
-
 void RangeReader::Init(
     const std::vector<std::shared_ptr<const dataframe::Column>>& columns) {
   windows_.Init(columns);

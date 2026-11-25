@@ -179,6 +179,9 @@ PERFETTO_NO_INLINE RowBatch* Pipeline::NextSlow(State& s) const {
   RowBatch* batch = SegmentNext(last, s.output, s);
   if (!batch) {
     Stop(s);
+  } else {
+    // Slow paths may hold state that requires Stop() on exhaustion.
+    batch->SetLast(false);
   }
   return batch;
 }
