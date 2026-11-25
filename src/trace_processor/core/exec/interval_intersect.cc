@@ -90,11 +90,11 @@ struct Regions {
   }
 };
 
-class IntersectState : public OperatorState {
+class IntersectState : public HeldState {
  public:
   ~IntersectState() override;
 
-  std::vector<std::unique_ptr<OperatorState>> operand_states;
+  std::vector<OperatorState*> operand_states;
   // What the bounds of the regions served are written in, which no operand
   // owns.
   Context* context = nullptr;
@@ -214,9 +214,8 @@ IntervalIntersect::IntervalIntersect(
   PERFETTO_CHECK(operands_.size() >= 2);
 }
 
-std::unique_ptr<OperatorState> IntervalIntersect::MakeState(
-    Context& context) const {
-  auto state = std::make_unique<IntersectState>();
+OperatorState* IntervalIntersect::NewState(Context& context) const {
+  auto* state = context.Make<IntersectState>();
   state->context = &context;
   auto count = static_cast<uint32_t>(operands_.size());
   for (uint32_t i = 0; i < count; ++i) {

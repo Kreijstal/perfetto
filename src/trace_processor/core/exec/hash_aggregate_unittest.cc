@@ -53,7 +53,7 @@ TEST(HashAggregateTest, FoldsGroupsInTheOrderFirstSeen) {
                    HashAggregateSpec{test::InArena<uint32_t>({0}),
                                      test::InArena<AggregateCall>(
                                          {{F::kCountStar, 0}, {F::kSum, 1}})});
-  std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
+  OperatorState* state = op.MakeState(test::TestContext());
   RowBatch out;
   for (uint32_t at : {0u, 4u}) {
     uint32_t count = at == 0 ? 4 : 3;
@@ -81,7 +81,7 @@ TEST(HashAggregateTest, NoKeysIsOneGroupEvenWithoutRows) {
                    HashAggregateSpec{{},
                                      test::InArena<AggregateCall>(
                                          {{F::kCountStar, 0}, {F::kSum, 0}})});
-  std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
+  OperatorState* state = op.MakeState(test::TestContext());
   RowBatch out;
   // With no rows, COUNT is 0 and SUM is null.
   ASSERT_EQ(op.Finish(out, *state), OpResult::kHaveMoreOutput);
@@ -89,7 +89,7 @@ TEST(HashAggregateTest, NoKeysIsOneGroupEvenWithoutRows) {
   EXPECT_THAT(ReadNullableColumn<int64_t>(out, 1), ElementsAre(std::nullopt));
   EXPECT_EQ(op.Finish(out, *state), OpResult::kNeedMoreInput);
 
-  state->EndRun();
+  test::EndRun(*state);
   std::vector<int64_t> values = {4, 5, 6};
   RowBatch in;
   in.AddBorrowedColumn(
@@ -118,7 +118,7 @@ TEST(HashAggregateTest, NoKeysFoldsEachBatchAtOnce) {
                                                       {F::kSum, 0},
                                                       {F::kMin, 0},
                                                       {F::kMax, 0}})});
-  std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
+  OperatorState* state = op.MakeState(test::TestContext());
   RowBatch out;
   for (uint32_t at : {0u, 4u}) {
     RowBatch in;
@@ -140,7 +140,7 @@ TEST(HashAggregateTest, NoKeysSumFailsPastInt64) {
   HashAggregate op(
       test::TestArena(),
       HashAggregateSpec{{}, test::InArena<AggregateCall>({{F::kSum, 0}})});
-  std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
+  OperatorState* state = op.MakeState(test::TestContext());
   RowBatch out;
   // The least Int64 fits; one less doesn't.
   std::vector<int64_t> least = {std::numeric_limits<int64_t>::min(), 0};

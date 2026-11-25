@@ -62,7 +62,7 @@ void AddNulls(const ColumnShape* like,
 
 }  // namespace
 
-struct IntervalFillGaps::State : OperatorState {
+struct IntervalFillGaps::State : HeldState {
   State(const IntervalFillGapsSpec& spec, Context& c)
       : context(&c),
         background(this,
@@ -73,7 +73,7 @@ struct IntervalFillGaps::State : OperatorState {
   ~State() override;
 
   Context* context;
-  std::unique_ptr<OperatorState> background_state;
+  OperatorState* background_state = nullptr;
 
   Held<base::Status> status{this};
   // Numbers lanes by key on both sides, if both have PER columns.
@@ -144,9 +144,8 @@ IntervalFillGaps::IntervalFillGaps(core::Arena& arena,
   }
 }
 
-std::unique_ptr<OperatorState> IntervalFillGaps::MakeState(
-    Context& context) const {
-  auto state = std::make_unique<State>(spec_, context);
+OperatorState* IntervalFillGaps::NewState(Context& context) const {
+  auto* state = context.Make<State>(spec_, context);
   state->background_state = spec_.background.source->MakeState(context);
   return state;
 }

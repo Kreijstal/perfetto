@@ -41,7 +41,7 @@ namespace perfetto::trace_processor::core::exec {
 namespace {
 
 std::vector<uint32_t> Ids(const Source& source) {
-  std::unique_ptr<OperatorState> state = source.MakeState(test::TestContext());
+  OperatorState* state = source.MakeState(test::TestContext());
   RowBatch batch;
   std::vector<uint32_t> ids;
   while (source.GetData(batch, *state)) {

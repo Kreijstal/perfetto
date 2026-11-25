@@ -110,7 +110,7 @@ void Run(benchmark::State& state,
                  arena.New<Expand>(arena.CopySpan<uint32_t>({kParent})));
   }
   Pipeline pipeline(arena, scan, steps);
-  std::unique_ptr<OperatorState> run = pipeline.MakeState(context);
+  OperatorState* run = pipeline.MakeState(context);
   RowBatch scratch;
   for (auto _ : state) {
     pipeline.Rewind(*run);

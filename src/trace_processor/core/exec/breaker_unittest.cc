@@ -61,8 +61,8 @@ class Reverse final : public Breaker {
     RunValue<uint32_t> served{this};
   };
 
-  std::unique_ptr<Breaker::State> CreateState() const override {
-    return std::make_unique<State>();
+  Breaker::State* CreateState(Context& context) const override {
+    return context.Make<State>();
   }
   bool Consume(const RowBatch& in, Breaker::State& state) const override {
     State& s = state.Cast<State>();

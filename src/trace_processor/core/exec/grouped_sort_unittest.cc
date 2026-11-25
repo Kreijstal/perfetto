@@ -43,7 +43,7 @@ struct Output {
 };
 
 Output Drain(const Source& source) {
-  std::unique_ptr<OperatorState> state = source.MakeState(test::TestContext());
+  OperatorState* state = source.MakeState(test::TestContext());
   RowBatch batch;
   Output out;
   while (source.GetData(batch, *state)) {

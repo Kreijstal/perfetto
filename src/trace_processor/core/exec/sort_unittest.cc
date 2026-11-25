@@ -39,7 +39,7 @@ namespace {
 using testing::ElementsAre;
 
 std::vector<uint32_t> Ids(const Source& source, base::Status* status) {
-  std::unique_ptr<OperatorState> state = source.MakeState(test::TestContext());
+  OperatorState* state = source.MakeState(test::TestContext());
   RowBatch batch;
   std::vector<uint32_t> ids;
   while (source.GetData(batch, *state)) {
@@ -77,7 +77,7 @@ TEST(SortTest, RewindAfterInvalidKeysAndCompletedSort) {
   for (bool change_type : {false, true}) {
     // Recover from the rejected batch, then reuse a completed sort with a
     // different key width. Both runs must establish their own row layout.
-    state->EndRun();
+    test::EndRun(*state);
     ASSERT_TRUE(sort.status(*state).ok());
     if (change_type) {
       in.SetColumn(1,

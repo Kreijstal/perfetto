@@ -31,7 +31,7 @@ namespace perfetto::trace_processor::core::exec {
 // prepares the buffered data once and serves it over successive calls.
 class Breaker : public Operator {
  public:
-  struct State : OperatorState {
+  struct State : HeldState {
     State() = default;
     ~State() override;
 
@@ -43,7 +43,7 @@ class Breaker : public Operator {
     RunValue<bool> filled{this, false};
   };
 
-  std::unique_ptr<OperatorState> MakeState(Context&) const final;
+  OperatorState* NewState(Context&) const final;
   OpResult Execute(const RowBatch& in,
                    RowBatch& out,
                    OperatorState& state) const final;
@@ -54,8 +54,8 @@ class Breaker : public Operator {
   Breaker() = default;
   ~Breaker() = default;
 
-  // Creates the state for the buffered data.
-  virtual std::unique_ptr<State> CreateState() const = 0;
+  // Makes the state for the buffered data, with Context::Make().
+  virtual State* CreateState(Context& context) const = 0;
   // The sink half. Each batch of the input goes into Consume(), then Finalize()
   // runs once. Both return false on failure, having set the status.
   virtual bool Consume(const RowBatch& in, State& state) const = 0;

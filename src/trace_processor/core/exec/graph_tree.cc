@@ -110,7 +110,7 @@ class NodeIndex {
 
 }  // namespace
 
-struct GraphTree::State : OperatorState {
+struct GraphTree::State : HeldState {
   ~State() override;
 
   struct Tree : util::GraphTree {
@@ -118,9 +118,9 @@ struct GraphTree::State : OperatorState {
     void EndRun() { static_cast<util::GraphTree&>(*this) = {}; }
   };
 
-  std::unique_ptr<OperatorState> nodes_state;
-  std::unique_ptr<OperatorState> edges_state;
-  std::unique_ptr<OperatorState> seeds_state;
+  OperatorState* nodes_state = nullptr;
+  OperatorState* edges_state = nullptr;
+  OperatorState* seeds_state = nullptr;
   Context* context = nullptr;
 
   Held<base::Status> status{this};
@@ -150,8 +150,8 @@ GraphTree::State::~State() = default;
 
 GraphTree::GraphTree(GraphTreeSpec spec) : spec_(spec) {}
 
-std::unique_ptr<OperatorState> GraphTree::MakeState(Context& context) const {
-  auto state = std::make_unique<State>();
+OperatorState* GraphTree::NewState(Context& context) const {
+  auto* state = context.Make<State>();
   state->context = &context;
   state->nodes_state = spec_.nodes->MakeState(context);
   state->edges_state = spec_.edges->MakeState(context);

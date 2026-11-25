@@ -114,7 +114,7 @@ void BM_GroupBy(benchmark::State& state) {
 
   GroupedSort group_by(GroupedSortSpec{arena.CopySpan<uint32_t>(keys), {}});
   Context context;
-  std::unique_ptr<OperatorState> op_state = group_by.MakeState(context);
+  OperatorState* op_state = group_by.MakeState(context);
   RowBatch out;
   for (auto _ : state) {
     for (const RowBatch& batch : batches) {
@@ -123,7 +123,7 @@ void BM_GroupBy(benchmark::State& state) {
     while (group_by.Finish(out, *op_state) == OpResult::kHaveMoreOutput) {
       benchmark::DoNotOptimize(out.size());
     }
-    op_state->EndRun();
+    op_state->context().EndRun(*op_state);
   }
   state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * rows);
 }
