@@ -20,6 +20,7 @@
 #include <memory>
 #include <string>
 
+#include "src/trace_processor/core/exec/join.h"
 #include "src/trace_processor/core/exec/pipeline.h"
 #include "src/trace_processor/core/exec/pipeline_formatter.h"
 #include "src/trace_processor/core/exec/sink.h"
@@ -33,7 +34,8 @@ std::string PhysicalPlanToString(const PhysicalPlan& plan) {
   // A breaker's pipeline is shown where the next reads it.
   const core::exec::Pipelines& pipelines = plan.pipelines();
   for (uint32_t i = 0; i < pipelines.size(); ++i) {
-    if (pipelines[i].sink) {
+    const core::exec::Sink* sink = pipelines[i].sink.get();
+    if (sink && !sink->Is<core::exec::JoinBuild>()) {
       continue;
     }
     const auto& side =

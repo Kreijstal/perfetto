@@ -104,7 +104,7 @@ base::Status GraphTree::BuildPlan(Compiler* c, uint32_t node) {
   }
   if (std::optional<NameId> qualifier = Scan::SourceQualifier(
           c, *Node<SyntaqlitePerfettoPipeSource>(c->parser(), n->nodes))) {
-    c->AddAlias({*qualifier, c->row()});
+    c->AddAlias(*qualifier, 0);
   }
   tree.parent_ = c->AddColumn(parent_name, core::Int64{});
   c->Append({parent_name, tree.parent_}, node);
@@ -172,12 +172,12 @@ void GraphTree::Lower(Lowering* c, const PlanNode& node) const {
   for (ColumnId id : carried_) {
     spec.retained_columns.push_back(nodes.QueryPosition(id));
   }
-  spec.nodes = nodes.FinishSide();
+  spec.nodes = nodes.FinishSide(nullptr);
   spec.source_column = edges.QueryPosition(source_);
   spec.target_column = edges.QueryPosition(target_);
-  spec.edges = edges.FinishSide();
+  spec.edges = edges.FinishSide(nullptr);
   spec.seed_column = seeds.QueryPosition(seed_);
-  spec.seeds = seeds.FinishSide();
+  spec.seeds = seeds.FinishSide(nullptr);
 
   c->SetSource(std::make_unique<ex::GraphTree>(std::move(spec)));
 }
