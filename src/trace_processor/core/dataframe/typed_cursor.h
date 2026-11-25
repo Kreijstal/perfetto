@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -28,7 +29,6 @@
 #include "perfetto/ext/base/variant.h"
 #include "perfetto/public/compiler.h"
 #include "src/trace_processor/core/common/value_fetcher.h"
-#include "src/trace_processor/core/dataframe/cursor.h"
 #include "src/trace_processor/core/dataframe/dataframe.h"
 #include "src/trace_processor/core/dataframe/specs.h"
 #include "src/trace_processor/core/util/slab.h"
@@ -37,8 +37,8 @@ namespace perfetto::trace_processor::core::dataframe {
 
 class Dataframe;
 
-// A typed version of `Cursor` which allows typed access and mutation of
-// dataframe cells while iterating over the rows of the dataframe.
+// A typed cursor which allows typed access and mutation of dataframe cells
+// while iterating over the rows of the dataframe.
 class TypedCursor {
  public:
   using FilterValue =
@@ -109,6 +109,8 @@ class TypedCursor {
                     std::move(sort_specs),
                     true) {}
 
+  ~TypedCursor();
+
   TypedCursor(const TypedCursor&) = delete;
   TypedCursor& operator=(const TypedCursor&) = delete;
 
@@ -154,18 +156,21 @@ class TypedCursor {
   //
   // See `SetFilterValueUnchecked` for details on how to set the filter
   // values.
-  PERFETTO_ALWAYS_INLINE void ExecuteUnchecked();
+  void ExecuteUnchecked();
 
   // Returns the current row index.
-  PERFETTO_ALWAYS_INLINE uint32_t RowIndex() const {
-    return cursor_.RowIndex();
-  }
+  PERFETTO_ALWAYS_INLINE uint32_t RowIndex() const { return row_; }
 
   // Advances the cursor to the next row of results.
-  PERFETTO_ALWAYS_INLINE void Next() { cursor_.Next(); }
+  PERFETTO_ALWAYS_INLINE void Next() {
+    if (PERFETTO_LIKELY(++row_ < range_end_)) {
+      return;
+    }
+    NextSlow();
+  }
 
   // Returns true if the cursor has reached the end of the result set.
-  PERFETTO_ALWAYS_INLINE bool Eof() const { return cursor_.Eof(); }
+  PERFETTO_ALWAYS_INLINE bool Eof() const { return eof_; }
 
   // Resets the cursor to the initial state. This frees any resources the
   // cursor may have allocated and prepares it for a new query execution.
@@ -175,7 +180,7 @@ class TypedCursor {
   // column.
   template <size_t C, typename D>
   PERFETTO_ALWAYS_INLINE auto GetCellUnchecked(const D&) const {
-    return dataframe_->GetCellUncheckedInternal<C, D>(cursor_.RowIndex());
+    return dataframe_->GetCellUncheckedInternal<C, D>(row_);
   }
 
   // Calls `Dataframe:SetCellUnchecked` for the current row, specified column
@@ -186,32 +191,17 @@ class TypedCursor {
       const typename D::template column_spec<C>::mutate_type& value) {
     PERFETTO_DCHECK(mutable_);
     const_cast<Dataframe*>(dataframe_)
-        ->SetCellUncheckedInternal<C, D>(cursor_.RowIndex(), value);
+        ->SetCellUncheckedInternal<C, D>(row_, value);
   }
 
  private:
+  struct ExecState;
+
   TypedCursor(const Dataframe* dataframe,
               std::vector<FilterSpec> filter_specs,
               std::vector<SortSpec> sort_specs,
-              bool mut)
-      : dataframe_(dataframe),
-        filter_specs_(std::move(filter_specs)),
-        sort_specs_(std::move(sort_specs)),
-        mutable_(mut),
-        mutation_columns_(core::Slab<uint32_t>::Alloc(filter_specs_.size() +
-                                                      sort_specs_.size())) {
-    filter_values_.resize(filter_specs_.size());
-    filter_value_list_states_.resize(filter_specs_.size());
-    filter_value_mapping_.resize(filter_specs_.size(),
-                                 std::numeric_limits<uint32_t>::max());
-    uint32_t i = 0;
-    for (const auto& spec : filter_specs_) {
-      mutation_columns_[i++] = spec.col;
-    }
-    for (const auto& spec : sort_specs_) {
-      mutation_columns_[i++] = spec.col;
-    }
-  }
+              bool mut);
+
   template <typename C>
   PERFETTO_ALWAYS_INLINE void SetFilterValueInternal(uint32_t index, C value) {
     if (PERFETTO_UNLIKELY(NeedsPrepareCursor())) {
@@ -224,6 +214,8 @@ class TypedCursor {
   }
 
   PERFETTO_NO_INLINE void PrepareCursorInternal();
+  PERFETTO_NO_INLINE void NextSlow();
+  void SyncCurrentBatch();
 
   bool NeedsPrepareCursor() const {
     return last_execution_generation_ != dataframe_->replacement_generation_ ||
@@ -245,7 +237,13 @@ class TypedCursor {
   std::vector<FilterSpec> filter_specs_;
   std::vector<SortSpec> sort_specs_;
   bool mutable_;
-  Cursor<Fetcher> cursor_;
+  std::unique_ptr<ExecState> exec_;
+
+  // Fast-path state for iterating the current batch: when `row_ < range_end_`,
+  // rows are contiguous indices [row_, range_end_).
+  uint32_t row_ = 0;
+  uint32_t range_end_ = 0;
+  bool eof_ = true;
 
   core::Slab<uint32_t> mutation_columns_;
   uint64_t last_execution_generation_ = std::numeric_limits<uint64_t>::max();

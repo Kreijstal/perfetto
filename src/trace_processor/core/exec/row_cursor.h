@@ -76,6 +76,19 @@ class RowCursor {
     return Pull();
   }
 
+  // Skips any remaining rows in the current batch and moves to the first row
+  // of the next batch. Returns false at eof.
+  bool NextBatch() {
+    if (PERFETTO_UNLIKELY(index_ == size_)) {
+      return false;
+    }
+    if (PERFETTO_LIKELY(exhausted_)) {
+      index_ = size_;
+      return false;
+    }
+    return Pull();
+  }
+
   bool eof() const { return index_ == size_; }
 
   // Whether the current row is the first of its batch.
