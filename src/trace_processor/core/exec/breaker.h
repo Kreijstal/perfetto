@@ -38,7 +38,6 @@ class Breaker : public Operator {
     // What the columns served are filled in.
     Context* context = nullptr;
 
-    Held<base::Status> status{this};
     // Whether Finalize() has run.
     RunValue<bool> filled{this, false};
   };
@@ -48,7 +47,6 @@ class Breaker : public Operator {
                    RowBatch& out,
                    OperatorState& state) const final;
   OpResult Finish(RowBatch& out, OperatorState& state) const final;
-  base::Status status(const OperatorState& state) const final;
 
  protected:
   Breaker() = default;
@@ -57,7 +55,8 @@ class Breaker : public Operator {
   // Makes the state for the buffered data, with Context::Make().
   virtual State* CreateState(Context& context) const = 0;
   // The sink half. Each batch of the input goes into Consume(), then Finalize()
-  // runs once. Both return false on failure, having set the status.
+  // runs once. Both return false on failure, after reporting why (see
+  // Context::Fail()).
   virtual bool Consume(const RowBatch& in, State& state) const = 0;
   virtual bool Finalize(State& state) const = 0;
   // The source half: fills `out` from what was consumed, or returns false

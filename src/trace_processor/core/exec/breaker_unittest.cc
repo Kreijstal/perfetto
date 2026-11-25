@@ -69,7 +69,7 @@ class Reverse final : public Breaker {
     for (uint32_t row = 0; row < in.size(); ++row) {
       int64_t value = in.Value<int64_t>(column_, row);
       if (value < 0) {
-        s.status = base::ErrStatus("negative value");
+        s.context->Fail(base::ErrStatus("negative value"));
         return false;
       }
       s.values.push_back(value);

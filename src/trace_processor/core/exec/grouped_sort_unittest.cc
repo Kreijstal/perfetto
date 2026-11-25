@@ -54,7 +54,7 @@ Output Drain(const Source& source) {
       out.groups.push_back(group);
     }
   }
-  out.status = source.status(*state);
+  out.status = state->context().error();
   return out;
 }
 

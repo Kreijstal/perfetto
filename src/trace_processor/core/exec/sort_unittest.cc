@@ -47,7 +47,7 @@ std::vector<uint32_t> Ids(const Source& source, base::Status* status) {
       ids.push_back(id);
     }
   }
-  *status = source.status(*state);
+  *status = state->context().error();
   return ids;
 }
 
@@ -72,13 +72,13 @@ TEST(SortTest, RewindAfterInvalidKeysAndCompletedSort) {
   in.AddBorrowedColumn(ColumnView::Variants(nullptr));
   in.SetRowCount(4);
   ASSERT_EQ(sort.Execute(in, out, *state), OpResult::kError);
-  EXPECT_THAT(sort.status(*state).message(), testing::HasSubstr("key 2"));
+  EXPECT_THAT(state->context().error().message(), testing::HasSubstr("key 2"));
 
   for (bool change_type : {false, true}) {
     // Recover from the rejected batch, then reuse a completed sort with a
     // different key width. Both runs must establish their own row layout.
     test::EndRun(*state);
-    ASSERT_TRUE(sort.status(*state).ok());
+    ASSERT_TRUE(state->context().error().ok());
     if (change_type) {
       in.SetColumn(1,
                    ColumnView::Reference(StorageType{Int32{}}, narrower.data()),
@@ -91,7 +91,7 @@ TEST(SortTest, RewindAfterInvalidKeysAndCompletedSort) {
     // Equal first keys are ordered by the descending second key.
     EXPECT_THAT(test::ReadColumn<uint32_t>(out, 0), ElementsAre(3, 1, 0, 2));
     EXPECT_EQ(sort.Finish(out, *state), OpResult::kNeedMoreInput);
-    EXPECT_TRUE(sort.status(*state).ok());
+    EXPECT_TRUE(state->context().error().ok());
   }
 }
 

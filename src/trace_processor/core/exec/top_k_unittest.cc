@@ -49,7 +49,7 @@ std::vector<uint32_t> Ids(const Source& source) {
       ids.push_back(id);
     }
   }
-  EXPECT_TRUE(source.status(*state).ok());
+  EXPECT_TRUE(state->context().error().ok());
   return ids;
 }
 
@@ -133,7 +133,7 @@ bool RunBatchesInto(Operator& op,
       ids->push_back(id);
     }
   }
-  return op.status(*state).ok();
+  return state->context().error().ok();
 }
 
 std::vector<uint32_t> RunBatches(Operator& op,

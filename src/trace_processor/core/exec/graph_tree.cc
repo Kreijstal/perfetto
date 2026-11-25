@@ -123,8 +123,6 @@ struct GraphTree::State : HeldState {
   OperatorState* seeds_state = nullptr;
   Context* context = nullptr;
 
-  Held<base::Status> status{this};
-
   // The inputs, read in full: what each batch is read into, and the retained
   // columns of every node row, in the order they arrived.
   Held<RowBatch> batch{this};
@@ -166,10 +164,6 @@ void GraphTree::Rewind(OperatorState& state) const {
   Restart(*spec_.seeds, *s.seeds_state);
 }
 
-base::Status GraphTree::status(const OperatorState& state) const {
-  return state.Cast<const State>().status;
-}
-
 base::Status GraphTree::Build(State& s) const {
   const char* name = Name(spec_.kind);
 
@@ -185,7 +179,9 @@ base::Status GraphTree::Build(State& s) const {
     s.retained.Project(s.batch, spec_.retained_columns.span());
     RETURN_IF_ERROR(s.rows.Append(s.retained, *s.context));
   }
-  RETURN_IF_ERROR(spec_.nodes->status(*s.nodes_state));
+  if (s.context->failed()) {
+    return s.context->error();
+  }
 
   auto node_count = static_cast<uint32_t>(s.id_of_node.size());
   NodeIndex index;
@@ -206,7 +202,9 @@ base::Status GraphTree::Build(State& s) const {
       }
     }
   }
-  RETURN_IF_ERROR(spec_.seeds->status(*s.seeds_state));
+  if (s.context->failed()) {
+    return s.context->error();
+  }
 
   // A dominator tree has one root, so it grows from an extra node with an
   // edge to every seed.
@@ -231,7 +229,9 @@ base::Status GraphTree::Build(State& s) const {
       }
     }
   }
-  RETURN_IF_ERROR(spec_.edges->status(*s.edges_state));
+  if (s.context->failed()) {
+    return s.context->error();
+  }
   if (dominator) {
     for (uint32_t seed : seeds) {
       sources.push_back(node_count);
@@ -270,8 +270,9 @@ base::Status GraphTree::Build(State& s) const {
 bool GraphTree::GetData(RowBatch& out, OperatorState& state) const {
   State& s = state.Cast<State>();
   if (!s.computed) {
-    s.status = Build(s);
-    if (!s.status.ok()) {
+    base::Status status = Build(s);
+    if (!status.ok()) {
+      s.context->Fail(std::move(status));
       return false;
     }
     s.computed = true;

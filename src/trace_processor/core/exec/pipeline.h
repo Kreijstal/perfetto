@@ -21,7 +21,6 @@
 #include <variant>
 
 #include "perfetto/base/compiler.h"
-#include "perfetto/base/status.h"
 #include "perfetto/ext/base/span.h"
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
@@ -52,7 +51,6 @@ class Pipeline final : public Source {
   RowBatch* Next(RowBatch& scratch, OperatorState& state) const override;
   bool GetData(RowBatch& out, OperatorState& state) const override;
   void Rewind(OperatorState& state) const override;
-  base::Status status(const OperatorState& state) const override;
 
   // The pipeline's input.
   const Source& input() const { return source_; }
@@ -165,8 +163,7 @@ class Pipeline final : public Source {
   void EndRunsUpTo(uint32_t segment, State&) const;
   // Called when a step fails. Stops the run and makes sure the Context records
   // why.
-  static void StepFailed(base::Status status, State&);
-  static void TransformFailed(const State::Link& link, State&);
+  static void StepFailed(State&);
 
   // The plan.
   const Source& source_;

@@ -142,7 +142,9 @@ base::Status CollectedLanes::Collect(OperatorState& state,
     retained_.Project(batch_, input_->retained_columns.span());
     RETURN_IF_ERROR(rows_.Append(retained_, context));
   }
-  RETURN_IF_ERROR(source.status(state));
+  if (context.failed()) {
+    return context.error();
+  }
   by_number_.clear();
   by_number_.reserve(ranges_.size());
   for (uint32_t i = 0; i < ranges_.size(); ++i) {

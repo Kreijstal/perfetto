@@ -170,10 +170,6 @@ OperatorState* TreeNumberNodes::NewState(Context& context) const {
   return state;
 }
 
-base::Status TreeNumberNodes::status(const OperatorState& state) const {
-  return state.Cast<const State>().status;
-}
-
 bool TreeNumberNodes::IsDenseForTesting(const OperatorState& state) const {
   return state.Cast<const State>().dense;
 }
@@ -190,8 +186,8 @@ uint32_t TreeNumberNodes::Number(State& s, const Variant& id) const {
       }
       if (key.value == static_cast<int64_t>(s.numbered)) {
         if (s.numbered == kNoNode) {
-          s.status = base::ErrStatus(
-              "TREE NUMBER NODES: the relation has too many nodes");
+          s.context->Fail(base::ErrStatus(
+              "TREE NUMBER NODES: the relation has too many nodes"));
           return kNoNode;
         }
         return s.numbered++;
@@ -207,8 +203,8 @@ uint32_t TreeNumberNodes::Number(State& s, const Variant& id) const {
     return *existing;
   }
   if (s.numbered == kNoNode) {
-    s.status =
-        base::ErrStatus("TREE NUMBER NODES: the relation has too many nodes");
+    s.context->Fail(
+        base::ErrStatus("TREE NUMBER NODES: the relation has too many nodes"));
     return kNoNode;
   }
   uint32_t assigned = s.numbered++;
@@ -247,20 +243,20 @@ bool TreeNumberNodes::NumberByKey(const RowBatch& in,
     status = ReadKeys(in.column(parent_column_), selection, true, &s.parents);
   }
   if (!status.ok()) {
-    s.status = status;
+    s.context->Fail(std::move(status));
     return false;
   }
   for (uint32_t i = 0; i < count; ++i) {
     uint32_t node = Number(s, s.ids[i]);
-    if (!s.status.ok()) {
+    if (s.context->failed()) {
       return false;
     }
     if (s.has_row.size() <= node) {
       s.has_row.resize(node + 1);
     }
     if (s.has_row.is_set(node)) {
-      s.status = base::ErrStatus(
-          "TREE NUMBER NODES: more than one row has the same id");
+      s.context->Fail(base::ErrStatus(
+          "TREE NUMBER NODES: more than one row has the same id"));
       return false;
     }
     s.has_row.set(node);
@@ -272,7 +268,7 @@ bool TreeNumberNodes::NumberByKey(const RowBatch& in,
       continue;
     }
     output.parent_nodes[row] = Number(s, s.parents[i]);
-    if (!s.status.ok()) {
+    if (s.context->failed()) {
       return false;
     }
   }
