@@ -30,6 +30,7 @@
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
 #include "src/trace_processor/core/exec/selection.h"
+#include "src/trace_processor/core/util/arena.h"
 
 // Intersecting two inputs of intervals keyed 64 ways, over 100K rows each, and
 // over four rows, as when a small input is run over and over.
@@ -82,13 +83,13 @@ class Intervals final : public Source {
   std::vector<int64_t> key_;
 };
 
-CollectedInputSpec Operand(const Intervals& source) {
+CollectedInputSpec Operand(core::Arena& arena, const Intervals& source) {
   CollectedInputSpec operand;
   operand.source = &source;
   operand.lanes.ts_column = 0;
   operand.lanes.dur_column = 1;
-  operand.lanes.key_columns = {2};
-  operand.retained_columns = {2};
+  operand.lanes.key_columns = arena.CopySpan<uint32_t>({2});
+  operand.retained_columns = arena.CopySpan<uint32_t>({2});
   return operand;
 }
 
@@ -97,7 +98,9 @@ void Run(benchmark::State& state, uint32_t rows) {
   Context context;
   Intervals a(rows);
   Intervals b(rows);
-  IntervalIntersect intersect({Operand(a), Operand(b)});
+  core::Arena arena;
+  IntervalIntersect intersect(arena.CopySpan<CollectedInputSpec>(
+      {Operand(arena, a), Operand(arena, b)}));
   auto op_state = intersect.MakeState(context);
   RowBatch out;
   for (auto _ : state) {

@@ -107,9 +107,11 @@ CollectedInputSpec Operand(const TableSource& source) {
   operand.source = &source;
   operand.lanes.ts_column = 0;
   operand.lanes.dur_column = 1;
+  std::vector<uint32_t> retained;
   for (uint32_t c = 0; c < source.columns(); ++c) {
-    operand.retained_columns.push_back(c);
+    retained.push_back(c);
   }
+  operand.retained_columns = test::InArena(retained);
   return operand;
 }
 
@@ -141,7 +143,7 @@ Table Collect(const IntervalIntersect& intersect,
 
 Table Intersect(std::vector<CollectedInputSpec> operands,
                 base::Status* status = nullptr) {
-  IntervalIntersect intersect(std::move(operands));
+  IntervalIntersect intersect(test::InArena(operands));
   std::unique_ptr<OperatorState> state =
       intersect.MakeState(test::TestContext());
   return Collect(intersect, *state, status);

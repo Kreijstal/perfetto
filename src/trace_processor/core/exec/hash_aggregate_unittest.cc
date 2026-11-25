@@ -49,7 +49,10 @@ TEST(HashAggregateTest, FoldsGroupsInTheOrderFirstSeen) {
   value_valid.clear(5);
 
   using F = AggregateCall::Function;
-  HashAggregate op(HashAggregateSpec{{0}, {{F::kCountStar, 0}, {F::kSum, 1}}});
+  HashAggregate op(test::TestArena(),
+                   HashAggregateSpec{test::InArena<uint32_t>({0}),
+                                     test::InArena<AggregateCall>(
+                                         {{F::kCountStar, 0}, {F::kSum, 1}})});
   std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
   RowBatch out;
   for (uint32_t at : {0u, 4u}) {
@@ -74,7 +77,10 @@ TEST(HashAggregateTest, FoldsGroupsInTheOrderFirstSeen) {
 
 TEST(HashAggregateTest, NoKeysIsOneGroupEvenWithoutRows) {
   using F = AggregateCall::Function;
-  HashAggregate op(HashAggregateSpec{{}, {{F::kCountStar, 0}, {F::kSum, 0}}});
+  HashAggregate op(test::TestArena(),
+                   HashAggregateSpec{{},
+                                     test::InArena<AggregateCall>(
+                                         {{F::kCountStar, 0}, {F::kSum, 0}})});
   std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
   RowBatch out;
   // With no rows, COUNT is 0 and SUM is null.
@@ -104,12 +110,14 @@ TEST(HashAggregateTest, NoKeysFoldsEachBatchAtOnce) {
   valid.clear(5);
 
   using F = AggregateCall::Function;
-  HashAggregate op(HashAggregateSpec{{},
-                                     {{F::kCountStar, 0},
-                                      {F::kCount, 0},
-                                      {F::kSum, 0},
-                                      {F::kMin, 0},
-                                      {F::kMax, 0}}});
+  HashAggregate op(
+      test::TestArena(),
+      HashAggregateSpec{{},
+                        test::InArena<AggregateCall>({{F::kCountStar, 0},
+                                                      {F::kCount, 0},
+                                                      {F::kSum, 0},
+                                                      {F::kMin, 0},
+                                                      {F::kMax, 0}})});
   std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
   RowBatch out;
   for (uint32_t at : {0u, 4u}) {
@@ -129,7 +137,9 @@ TEST(HashAggregateTest, NoKeysFoldsEachBatchAtOnce) {
 
 TEST(HashAggregateTest, NoKeysSumFailsPastInt64) {
   using F = AggregateCall::Function;
-  HashAggregate op(HashAggregateSpec{{}, {{F::kSum, 0}}});
+  HashAggregate op(
+      test::TestArena(),
+      HashAggregateSpec{{}, test::InArena<AggregateCall>({{F::kSum, 0}})});
   std::unique_ptr<OperatorState> state = op.MakeState(test::TestContext());
   RowBatch out;
   // The least Int64 fits; one less doesn't.

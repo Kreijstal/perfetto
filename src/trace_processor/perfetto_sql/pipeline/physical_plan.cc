@@ -334,8 +334,10 @@ core::exec::IntervalLaneSpec Lowering::QueryIntervalLanes(
   }
   spec.ts_column = QueryPosition(ts);
   spec.dur_column = QueryPosition(dur);
-  for (ColumnId key : keys) {
-    spec.key_columns.push_back(QueryPosition(key));
+  spec.key_columns =
+      arena().NewSpan<uint32_t>(static_cast<uint32_t>(keys.size()));
+  for (uint32_t i = 0; i < keys.size(); ++i) {
+    spec.key_columns[i] = QueryPosition(keys[i]);
   }
   return spec;
 }

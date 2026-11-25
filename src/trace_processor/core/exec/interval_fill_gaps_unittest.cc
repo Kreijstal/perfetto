@@ -95,18 +95,19 @@ IntervalFillGapsSpec MakeSpec(const Source* background, bool keyed) {
   spec.input.dur_column = 1;
   spec.input.forever = true;
   if (keyed) {
-    spec.input.key_columns = {2};
+    spec.input.key_columns = test::InArena<uint32_t>({2});
     spec.input.group_column = 4;
   }
   spec.background.source = background;
   spec.background.lanes.ts_column = 0;
   spec.background.lanes.dur_column = 1;
-  spec.background.retained_columns = {2};
+  spec.background.retained_columns = test::InArena<uint32_t>({2});
   constexpr uint32_t kNone = IntervalFillGapsSpec::Output::kNone;
-  spec.outputs = {{0, kNone, StorageType{Int64{}}, "ts"},
-                  {1, kNone, StorageType{Int64{}}, "dur"},
-                  {2, kNone, StorageType{Int64{}}, "key"},
-                  {3, 0, StorageType{Int64{}}, "value"}};
+  spec.outputs = test::InArena<IntervalFillGapsSpec::Output>(
+      {{0, kNone, StorageType{Int64{}}, "ts"},
+       {1, kNone, StorageType{Int64{}}, "dur"},
+       {2, kNone, StorageType{Int64{}}, "key"},
+       {3, 0, StorageType{Int64{}}, "value"}});
   return spec;
 }
 
@@ -185,7 +186,7 @@ TEST(IntervalFillGapsTest, FillsEveryLaneAcrossBatches) {
   // being refilled.
   constexpr int64_t kSpans = kMaxBatchRows + 3;
   RowsSource background({{0, 4 * kSpans, 7}});
-  IntervalFillGaps op(MakeSpec(&background, /*keyed=*/true));
+  IntervalFillGaps op(test::TestArena(), MakeSpec(&background, /*keyed=*/true));
 
   std::vector<std::vector<std::optional<int64_t>>> input;
   std::vector<Row> expected;
@@ -215,7 +216,8 @@ TEST(IntervalFillGapsTest, FillsEveryLaneAcrossBatches) {
 
 TEST(IntervalFillGapsTest, OverlappingRowsCoverTheirUnion) {
   RowsSource background({{0, 100, 7}});
-  IntervalFillGaps op(MakeSpec(&background, /*keyed=*/false));
+  IntervalFillGaps op(test::TestArena(),
+                      MakeSpec(&background, /*keyed=*/false));
   auto state = op.MakeState(test::TestContext());
   // Some rows overlap and some touch. Together they cover [10, 30) and
   // [50, 60).

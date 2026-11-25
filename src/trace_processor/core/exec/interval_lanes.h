@@ -37,6 +37,7 @@
 #include "src/trace_processor/core/exec/row_batch.h"
 #include "src/trace_processor/core/exec/row_store.h"
 #include "src/trace_processor/core/exec/selection.h"
+#include "src/trace_processor/core/util/arena.h"
 
 // The input stage shared by the interval operators. Each reads one or more
 // interval inputs: rows with a ts and dur, grouped into lanes by PER columns
@@ -54,7 +55,7 @@ class Source;
 struct IntervalLaneSpec {
   uint32_t ts_column = 0;
   uint32_t dur_column = 0;
-  std::vector<uint32_t> key_columns;
+  core::ArenaSpan<uint32_t> key_columns;
   uint32_t group_column = 0;
   // Whether a dur of -1 is an interval which never ends.
   bool forever = false;
@@ -77,7 +78,7 @@ inline void DescribeLaneReads(const IntervalLaneSpec& lanes, StepColumns* out) {
 struct CollectedInputSpec {
   const Source* source = nullptr;
   IntervalLaneSpec lanes;
-  std::vector<uint32_t> retained_columns;
+  core::ArenaSpan<uint32_t> retained_columns;
 };
 
 // An interval input, as named in error messages: "<op>: <input> has ...".
@@ -276,8 +277,8 @@ class LaneKeys {
   static constexpr uint32_t kCarried = 0;
 
   // `key_columns` must outlive this.
-  explicit LaneKeys(const std::vector<uint32_t>& key_columns)
-      : key_columns_(&key_columns) {}
+  explicit LaneKeys(base::Span<const uint32_t> key_columns)
+      : key_columns_(key_columns) {}
 
   // Holds the keys of every row of `in`, after those carried by Carry().
   // Handles from before are invalid. Keys packed are held in buffers from
@@ -299,7 +300,7 @@ class LaneKeys {
   void EndRun();
 
  private:
-  const std::vector<uint32_t>* key_columns_;
+  base::Span<const uint32_t> key_columns_;
   RowStore rows_;
   RowBatch retained_;
   RowBatch carried_;

@@ -30,6 +30,7 @@
 #include "src/trace_processor/core/exec/hash_aggregate.h"
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
+#include "src/trace_processor/core/util/arena.h"
 #include "src/trace_processor/core/util/bit_vector.h"
 
 // GROUP BY one Int64 key with one to four aggregates. Most queries use one to
@@ -85,9 +86,14 @@ void Run(benchmark::State& state,
     }
     batch.SetRowCount(kMaxBatchRows);
   }
-  HashAggregate op(HashAggregateSpec{
-      keyed ? std::vector<uint32_t>{0} : std::vector<uint32_t>{},
-      std::move(calls)});
+  core::Arena arena;
+  std::vector<uint32_t> keys;
+  if (keyed) {
+    keys.push_back(0);
+  }
+  HashAggregate op(arena,
+                   HashAggregateSpec{arena.CopySpan<uint32_t>(keys),
+                                     arena.CopySpan<AggregateCall>(calls)});
   Context context;
   std::unique_ptr<OperatorState> op_state = op.MakeState(context);
   RowBatch out;
