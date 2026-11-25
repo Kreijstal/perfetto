@@ -30,6 +30,7 @@
 #include "src/trace_processor/core/exec/grouped_sort.h"
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
+#include "src/trace_processor/core/util/arena.h"
 #include "src/trace_processor/core/util/bit_vector.h"
 
 // Groups rows by each kind of key the executor supports. The number of
@@ -50,6 +51,7 @@ enum Shape : int64_t {
 // Arguments: key kind, number of distinct keys, 1 if keys are clustered in
 // runs and 0 if shuffled, and number of full input batches.
 void BM_GroupBy(benchmark::State& state) {
+  core::Arena arena;
   auto shape = static_cast<Shape>(state.range(0));
   auto distinct = static_cast<uint32_t>(state.range(1));
   bool clustered = state.range(2) != 0;
@@ -110,7 +112,7 @@ void BM_GroupBy(benchmark::State& state) {
   keys = shape == kTwoInt64 ? std::vector<uint32_t>{0, 1}
                             : std::vector<uint32_t>{0};
 
-  GroupedSort group_by(GroupedSortSpec{keys, {}});
+  GroupedSort group_by(GroupedSortSpec{arena.CopySpan<uint32_t>(keys), {}});
   Context context;
   std::unique_ptr<OperatorState> op_state = group_by.MakeState(context);
   RowBatch out;

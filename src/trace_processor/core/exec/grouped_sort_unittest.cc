@@ -63,7 +63,7 @@ std::vector<Pipeline::Step> GroupOn(uint32_t column,
                                     std::vector<SortKey> keys = {}) {
   std::vector<Pipeline::Step> ops;
   ops.push_back(std::make_unique<GroupedSort>(
-      GroupedSortSpec{{column}, std::move(keys)}));
+      GroupedSortSpec{test::InArena<uint32_t>({column}), test::InArena(keys)}));
   return ops;
 }
 

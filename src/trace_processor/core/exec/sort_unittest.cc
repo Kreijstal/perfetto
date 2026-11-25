@@ -53,12 +53,12 @@ std::vector<uint32_t> Ids(const Source& source, base::Status* status) {
 
 std::vector<Pipeline::Step> SortBy(std::vector<SortSpec::Key> keys) {
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<Sort>(SortSpec{std::move(keys)}));
+  ops.push_back(std::make_unique<Sort>(SortSpec{test::InArena(keys)}));
   return ops;
 }
 
 TEST(SortTest, RewindAfterInvalidKeysAndCompletedSort) {
-  Sort sort(SortSpec{{{1, false}, {2, true}}});
+  Sort sort(SortSpec{test::InArena<SortKey>({{1, false}, {2, true}})});
   auto state = sort.MakeState(test::TestContext());
   std::vector<int64_t> first = {2, 1, 2, 1};
   std::vector<int32_t> narrower = {2, 1, 2, 1};
@@ -101,7 +101,7 @@ TEST(SortTest, RewindAfterInvalidKeysAndCompletedSort) {
 // copied.
 TEST(SortTest, ServesRowsWhereTheyAreHeld) {
   std::vector<int64_t> values = {3, 1, 2};
-  Sort sort(SortSpec{{{0, false}}});
+  Sort sort(SortSpec{test::InArena<SortKey>({{0, false}})});
   auto state = sort.MakeState(test::TestContext());
   RowBatch in;
   RowBatch out;
@@ -127,7 +127,7 @@ TEST(SortTest, StringsSortByTheirContents) {
       ColumnView::Reference(StorageType{String{}}, strings.data(), &valid));
   in.SetRowCount(5);
   for (bool descending : {false, true}) {
-    Sort sort(SortSpec{{{1, descending}}, &pool});
+    Sort sort(SortSpec{test::InArena<SortKey>({{1, descending}}), &pool});
     auto state = sort.MakeState(test::TestContext());
     RowBatch out;
     ASSERT_EQ(sort.Execute(in, out, *state), OpResult::kNeedMoreInput);
