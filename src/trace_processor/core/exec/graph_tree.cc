@@ -148,9 +148,7 @@ struct GraphTree::State : OperatorState {
 
 GraphTree::State::~State() = default;
 
-GraphTree::GraphTree(GraphTreeSpec spec) : spec_(std::move(spec)) {}
-
-GraphTree::~GraphTree() = default;
+GraphTree::GraphTree(GraphTreeSpec spec) : spec_(spec) {}
 
 std::unique_ptr<OperatorState> GraphTree::MakeState(Context& context) const {
   auto state = std::make_unique<State>();
@@ -184,7 +182,7 @@ base::Status GraphTree::Build(State& s) const {
       }
       s.id_of_node.push_back(id);
     }
-    s.retained.Project(s.batch, spec_.retained_columns);
+    s.retained.Project(s.batch, spec_.retained_columns.span());
     RETURN_IF_ERROR(s.rows.Append(s.retained, *s.context));
   }
   RETURN_IF_ERROR(spec_.nodes->status(*s.nodes_state));

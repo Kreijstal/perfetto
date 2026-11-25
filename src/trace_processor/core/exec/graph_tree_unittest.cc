@@ -138,13 +138,13 @@ class GraphTreeTest : public ::testing::Test {
     spec.kind = kind;
     spec.nodes = nodes_.get();
     spec.node_column = 0;
-    spec.retained_columns = {0, 1};
+    spec.retained_columns = test::InArena<uint32_t>({0, 1});
     spec.edges = edges_.get();
     spec.source_column = 0;
     spec.target_column = 1;
     spec.seeds = seeds_.get();
     spec.seed_column = 0;
-    return std::make_unique<GraphTree>(std::move(spec));
+    return std::make_unique<GraphTree>(spec);
   }
 
   static std::vector<Row> Drain(const GraphTree& tree,
