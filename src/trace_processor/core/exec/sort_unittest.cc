@@ -53,7 +53,7 @@ std::vector<uint32_t> Ids(const Source& source, base::Status* status) {
 
 std::vector<Pipeline::Step> SortBy(std::vector<SortSpec::Key> keys) {
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<Sort>(SortSpec{test::InArena(keys)}));
+  ops.push_back(test::TestArena().New<Sort>(SortSpec{test::InArena(keys)}));
   return ops;
 }
 
@@ -142,7 +142,7 @@ TEST(SortTest, StringsSortByTheirContents) {
 
 TEST(SortTest, IdsSortAsTheirValues) {
   test::ArraySource source({5, 4, 3});
-  Pipeline sorted(source, SortBy({{0, true}}));
+  const Pipeline& sorted = test::TestPipeline(source, SortBy({{0, true}}));
   base::Status status;
   EXPECT_THAT(Ids(sorted, &status), ElementsAre(2, 1, 0));
 }

@@ -43,8 +43,6 @@ class Breaker : public Operator {
     RunValue<bool> filled{this, false};
   };
 
-  ~Breaker() override;
-
   std::unique_ptr<OperatorState> MakeState(Context&) const final;
   OpResult Execute(const RowBatch& in,
                    RowBatch& out,
@@ -54,6 +52,7 @@ class Breaker : public Operator {
 
  protected:
   Breaker() = default;
+  ~Breaker() = default;
 
   // Creates the state for the buffered data.
   virtual std::unique_ptr<State> CreateState() const = 0;

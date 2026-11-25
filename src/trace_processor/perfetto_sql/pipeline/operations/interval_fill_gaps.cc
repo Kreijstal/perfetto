@@ -256,7 +256,7 @@ void IntervalFillGaps::Lower(Lowering* c, const PlanNode& node) const {
   retained.Shrink(retained_count);
   spec.background.retained_columns = retained;
   spec.background.source = background.FinishSide();
-  c->AddOperator(std::make_unique<ex::IntervalFillGaps>(arena, spec));
+  c->AddOperator(arena.New<ex::IntervalFillGaps>(arena, spec));
 }
 
 const OperationRegistration& IntervalFillGaps::registration() const {

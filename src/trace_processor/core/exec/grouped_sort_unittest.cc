@@ -62,7 +62,7 @@ Output Drain(const Source& source) {
 std::vector<Pipeline::Step> GroupOn(uint32_t column,
                                     std::vector<SortKey> keys = {}) {
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<GroupedSort>(
+  ops.push_back(test::TestArena().New<GroupedSort>(
       GroupedSortSpec{test::InArena<uint32_t>({column}), test::InArena(keys)}));
   return ops;
 }
@@ -71,13 +71,14 @@ std::vector<Pipeline::Step> GroupOn(uint32_t column,
 // their input order, or are sorted by the keys if there are any.
 TEST(GroupedSortTest, GroupsInOrderOfFirstRow) {
   test::ArraySource source({7, 3, 7, 5, 3, 7});
-  Pipeline grouped(source, GroupOn(1));
+  const Pipeline& grouped = test::TestPipeline(source, GroupOn(1));
   Output out = Drain(grouped);
   ASSERT_TRUE(out.status.ok()) << out.status.message();
   EXPECT_THAT(out.ids, ElementsAre(0, 2, 5, 1, 4, 3));
   EXPECT_THAT(out.groups, ElementsAre(0, 0, 0, 1, 1, 2));
 
-  Pipeline sorted(source, GroupOn(1, {{0, /*descending=*/true}}));
+  const Pipeline& sorted =
+      test::TestPipeline(source, GroupOn(1, {{0, /*descending=*/true}}));
   out = Drain(sorted);
   ASSERT_TRUE(out.status.ok()) << out.status.message();
   EXPECT_THAT(out.ids, ElementsAre(5, 2, 0, 4, 1, 3));

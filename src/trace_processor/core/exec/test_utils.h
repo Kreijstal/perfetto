@@ -33,6 +33,7 @@
 #include "src/trace_processor/core/exec/column_view.h"
 #include "src/trace_processor/core/exec/context.h"
 #include "src/trace_processor/core/exec/operator.h"
+#include "src/trace_processor/core/exec/pipeline.h"
 #include "src/trace_processor/core/exec/row_batch.h"
 #include "src/trace_processor/core/exec/selection.h"
 #include "src/trace_processor/core/util/arena.h"
@@ -69,6 +70,12 @@ inline core::ArenaSpan<const dataframe::Column*> ColumnsInArena(
     pointers.push_back(column.get());
   }
   return InArena(pointers);
+}
+
+// Makes a pipeline in TestArena() which runs `steps` over `source`.
+inline const Pipeline& TestPipeline(const Source& source,
+                                    const std::vector<Pipeline::Step>& steps) {
+  return *TestArena().New<Pipeline>(TestArena(), source, steps);
 }
 
 // Adds to `out` a copy of `values`, present where `validity` says if not

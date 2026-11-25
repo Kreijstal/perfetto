@@ -133,7 +133,7 @@ class GraphTreeTest : public ::testing::Test {
         std::make_unique<ColumnsSource>(std::vector<Column>{std::move(seeds)});
   }
 
-  std::unique_ptr<GraphTree> Make(Kind kind) const {
+  const GraphTree* Make(Kind kind) const {
     GraphTreeSpec spec;
     spec.kind = kind;
     spec.nodes = nodes_.get();
@@ -144,7 +144,7 @@ class GraphTreeTest : public ::testing::Test {
     spec.target_column = 1;
     spec.seeds = seeds_.get();
     spec.seed_column = 0;
-    return std::make_unique<GraphTree>(spec);
+    return test::TestArena().New<GraphTree>(spec);
   }
 
   static std::vector<Row> Drain(const GraphTree& tree,

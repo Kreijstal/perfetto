@@ -74,8 +74,7 @@ class PhysicalPlan {
 
   // The side pipelines, in the order they were built. A side pipeline is
   // built before any pipeline that reads it.
-  const std::vector<std::unique_ptr<core::exec::Pipeline>>& side_pipelines()
-      const {
+  const std::vector<const core::exec::Pipeline*>& side_pipelines() const {
     return side_pipelines_;
   }
 
@@ -98,17 +97,13 @@ class PhysicalPlan {
     core::Op op;
   };
 
-  // Holds the lists and strings the plan's operators read.
+  // The arena the plan's operators, sources and pipelines are made in.
   core::Arena arena_;
   // What the operators read that does need destroying, such as the dataframe
   // columns scans read. The plan holds it so the operators need no destructor.
   std::vector<std::shared_ptr<const void>> kept_alive_;
-  // Declared first so they are destroyed last: each input must outlive the
-  // pipelines that read it.
-  std::vector<std::unique_ptr<core::exec::Source>> side_inputs_;
-  std::vector<std::unique_ptr<core::exec::Pipeline>> side_pipelines_;
-  std::unique_ptr<core::exec::Source> input_;
-  std::unique_ptr<core::exec::Pipeline> pipeline_;
+  std::vector<const core::exec::Pipeline*> side_pipelines_;
+  const core::exec::Pipeline* pipeline_ = nullptr;
   std::vector<Column> columns_;
   std::vector<core::exec::ParamValue> params_;
   // By param.
@@ -249,17 +244,18 @@ class Lowering {
   // Execution graph
   // ---------------------------------------------------------------------------
 
-  // Sets the pipeline's input. It must not already be set.
-  void SetSource(std::unique_ptr<core::exec::Source> source);
+  // Sets the pipeline's input, which must be made in arena() and not already
+  // set.
+  void SetSource(const core::exec::Source* source);
   // The columns the source lends sparse (see ColumnView::Kind::kSparse),
   // which Build() expands where they are first needed laid out.
   void SetSparseColumns(std::vector<uint32_t> columns);
 
-  // Adds an operator.
+  // Adds an operator, which must be made in arena().
   void AddOperator(core::exec::Pipeline::Step);
 
-  // Holds the lists and strings the plan's operators read. It is freed with
-  // the plan, without running destructors.
+  // The arena the plan's operators are made in. It is freed with the plan,
+  // without running destructors.
   core::Arena& arena() const;
 
   // Keeps `columns` alive as long as the plan, and returns plain pointers to
@@ -344,8 +340,7 @@ class Lowering {
 
   // Builds the pipeline from the input and operators added so far. `outputs`
   // are the columns read after the pipeline, or null if any may be.
-  std::unique_ptr<core::exec::Pipeline> Build(
-      const std::vector<uint32_t>* outputs);
+  const core::exec::Pipeline* Build(const std::vector<uint32_t>* outputs);
 
   // Borrowed for the duration of lowering.
   PlanLowering* plan_;
@@ -362,7 +357,7 @@ class Lowering {
   // ---------------------------------------------------------------------------
 
   // The pipeline's input, and how many columns it produces.
-  std::unique_ptr<core::exec::Source> input_;
+  const core::exec::Source* input_ = nullptr;
   std::optional<uint32_t> source_columns_;
 
   // The pipeline's operators, in the order they run.

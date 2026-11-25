@@ -112,8 +112,8 @@ void BM_TreeOrderNumberOnly(benchmark::State& state) {
       arena.CopySpan<const dataframe::Column*>({&df.column(0), &df.column(1)}),
       df.row_count(), ReadDirection::kForwards);
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
-  Pipeline pipeline(scan, std::move(ops));
+  ops.push_back(arena.New<TreeNumberNodes>(0u, 1u));
+  Pipeline pipeline(arena, scan, ops);
   Run(state, pipeline, rows);
 }
 
@@ -127,9 +127,9 @@ void BM_TreeParentFirst(benchmark::State& state) {
       arena.CopySpan<const dataframe::Column*>({&df.column(0), &df.column(1)}),
       df.row_count(), ReadDirection::kForwards);
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
-  ops.push_back(std::make_unique<TreeParentFirst>(2, 3));
-  Pipeline pipeline(scan, std::move(ops));
+  ops.push_back(arena.New<TreeNumberNodes>(0u, 1u));
+  ops.push_back(arena.New<TreeParentFirst>(2u, 3u));
+  Pipeline pipeline(arena, scan, ops);
   Run(state, pipeline, rows);
 }
 
@@ -143,9 +143,9 @@ void BM_TreeChildFirst(benchmark::State& state) {
       arena.CopySpan<const dataframe::Column*>({&df.column(0), &df.column(1)}),
       df.row_count(), ReadDirection::kForwards);
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
-  ops.push_back(std::make_unique<TreeChildFirst>(2, 3));
-  Pipeline order(scan, std::move(ops));
+  ops.push_back(arena.New<TreeNumberNodes>(0u, 1u));
+  ops.push_back(arena.New<TreeChildFirst>(2u, 3u));
+  Pipeline order(arena, scan, ops);
   Run(state, order, rows);
 }
 

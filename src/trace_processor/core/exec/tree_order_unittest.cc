@@ -171,7 +171,7 @@ Output Drain(const Source& source) {
 
 std::vector<Pipeline::Step> Number() {
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
+  ops.push_back(test::TestArena().New<TreeNumberNodes>(0u, 1u));
   return ops;
 }
 
@@ -191,9 +191,9 @@ constexpr Direction kDirections[] = {Direction::kChildFirst,
 
 Pipeline::Step Order(Direction direction, uint32_t node, uint32_t parent) {
   if (direction == Direction::kChildFirst) {
-    return std::make_unique<TreeChildFirst>(node, parent);
+    return test::TestArena().New<TreeChildFirst>(node, parent);
   }
-  return std::make_unique<TreeParentFirst>(node, parent);
+  return test::TestArena().New<TreeParentFirst>(node, parent);
 }
 
 // Numbers the nodes, then orders the rows.
@@ -238,7 +238,8 @@ TEST(TreeChildFirstTest, PassesThroughReversesOrSortsTheRows) {
   };
   for (const Case& c : cases) {
     RowSource source(c.rows, 2);
-    Pipeline order(source, NumberAndOrder(Direction::kChildFirst));
+    const Pipeline& order =
+        test::TestPipeline(source, NumberAndOrder(Direction::kChildFirst));
     Output out = Drain(order);
     ASSERT_TRUE(out.status.ok()) << out.status.message();
     ExpectOrdered(out, Direction::kChildFirst, c.rows.size());
@@ -256,7 +257,8 @@ TEST(TreeParentFirstTest, RowsLetGoSpanBatches) {
   }
   rows.push_back({0, std::nullopt, 0});
   RowSource source(rows, 1000);
-  Pipeline order(source, NumberAndOrder(Direction::kParentFirst));
+  const Pipeline& order =
+      test::TestPipeline(source, NumberAndOrder(Direction::kParentFirst));
 
   Output out = Drain(order);
   ASSERT_TRUE(out.status.ok()) << out.status.message();
@@ -276,7 +278,8 @@ TEST(TreeOrderTest, AShuffledTreeComesOutInOrder) {
 
   for (Direction direction : kDirections) {
     RowSource source(rows, 256);
-    Pipeline order(source, NumberAndOrder(direction));
+    const Pipeline& order =
+        test::TestPipeline(source, NumberAndOrder(direction));
     Output out = Drain(order);
     ASSERT_TRUE(out.status.ok()) << out.status.message();
     ExpectOrdered(out, direction, rows.size());
@@ -299,7 +302,8 @@ TEST(TreeOrderTest, ABadTreeIsReported) {
   for (Direction direction : kDirections) {
     for (const Case& c : cases) {
       RowSource source(c.rows, 2);
-      Pipeline order(source, NumberAndOrder(direction));
+      const Pipeline& order =
+          test::TestPipeline(source, NumberAndOrder(direction));
       Output out = Drain(order);
       EXPECT_FALSE(out.status.ok());
       EXPECT_THAT(out.status.message(),
@@ -338,9 +342,9 @@ TEST(TreeOrderTest, DownThenUpOverAnImplicitIdColumn) {
           {df.shared_column(0), df.shared_column(1), df.shared_column(2)}),
       df.row_count(), ReadDirection::kForwards);
   auto ops = Number();
-  ops.push_back(std::make_unique<TreeParentFirst>(3, 4));
-  ops.push_back(std::make_unique<TreeChildFirst>(3, 4));
-  Pipeline pipeline(scan, std::move(ops));
+  ops.push_back(test::TestArena().New<TreeParentFirst>(3u, 4u));
+  ops.push_back(test::TestArena().New<TreeChildFirst>(3u, 4u));
+  Pipeline pipeline(test::TestArena(), scan, ops);
 
   Execution run(pipeline);
   std::vector<uint32_t> ids;

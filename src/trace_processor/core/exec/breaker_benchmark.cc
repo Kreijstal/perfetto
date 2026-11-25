@@ -125,15 +125,13 @@ std::vector<int64_t> KeepKeys(int64_t input) {
 }
 
 // A TopK of `count` rows, or with 0, a Sort.
-std::unique_ptr<Operator> SortFirst(core::Arena& arena,
-                                    int64_t count,
-                                    const StringPool* pool) {
+Operator* SortFirst(core::Arena& arena, int64_t count, const StringPool* pool) {
   if (count == 0) {
-    return std::make_unique<Sort>(
+    return arena.New<Sort>(
         SortSpec{arena.CopySpan<SortKey>({{0, false}}), pool});
   }
-  return std::make_unique<TopK>(TopKSpec{arena.CopySpan<SortKey>({{0, false}}),
-                                         pool, static_cast<uint32_t>(count)});
+  return arena.New<TopK>(TopKSpec{arena.CopySpan<SortKey>({{0, false}}), pool,
+                                  static_cast<uint32_t>(count)});
 }
 
 void BM_SortInt64(benchmark::State& state) {
@@ -154,7 +152,7 @@ BENCHMARK(BM_SortInt64OneRow);
 // carried beside the key.
 void BM_TopKInt64(benchmark::State& state) {
   core::Arena arena;
-  std::unique_ptr<Operator> op = SortFirst(arena, state.range(0), nullptr);
+  Operator* op = SortFirst(arena, state.range(0), nullptr);
   std::vector<int64_t> keys = KeepKeys(state.range(1));
   std::vector<Column> columns(1 + static_cast<size_t>(state.range(2)),
                               {StorageType{Int64{}}, keys.data()});
@@ -175,7 +173,7 @@ void BM_TopKString(benchmark::State& state) {
         pool.InternString(base::StringView("key" + std::to_string(key))));
   }
   core::Arena arena;
-  std::unique_ptr<Operator> op = SortFirst(arena, state.range(0), &pool);
+  Operator* op = SortFirst(arena, state.range(0), &pool);
   RunColumns(state, *op, kKeepRows, {{StorageType{String{}}, keys.data()}});
 }
 BENCHMARK(BM_TopKString)

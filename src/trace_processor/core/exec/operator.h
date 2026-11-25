@@ -179,7 +179,6 @@ inline void OperatorState::EndRuns(const Registry& registry) {
 // Produces the batches a plan runs over.
 class Source {
  public:
-  virtual ~Source();
   Source(const Source&) = delete;
   Source& operator=(const Source&) = delete;
 
@@ -205,9 +204,7 @@ class Source {
   virtual void Rewind(OperatorState& state) const = 0;
 
   // After GetData() returns false, distinguishes exhaustion from failure.
-  virtual base::Status status(const OperatorState&) const {
-    return base::OkStatus();
-  }
+  virtual base::Status status(const OperatorState&) const;
 
   // Identifies the concrete class. Each class has a `static constexpr char
   // kType` and returns its address.
@@ -221,6 +218,8 @@ class Source {
 
  protected:
   Source() = default;
+  // Made in the plan's Arena, which frees memory without calling destructors.
+  ~Source() = default;
 };
 
 // Ends the run of `state` (see Held) and starts `source` again from its
@@ -235,7 +234,6 @@ inline void Restart(const Source& source, OperatorState& state) {
 // holds rows back, so a pipeline runs it with nothing copied or buffered.
 class Transform {
  public:
-  virtual ~Transform();
   Transform(const Transform&) = delete;
   Transform& operator=(const Transform&) = delete;
 
@@ -251,9 +249,7 @@ class Transform {
   virtual bool Process(RowBatch& batch, OperatorState& state) const = 0;
 
   // Why Process() returned false.
-  virtual base::Status status(const OperatorState&) const {
-    return base::OkStatus();
-  }
+  virtual base::Status status(const OperatorState&) const;
 
   // Identifies the concrete class. Each class has a `static constexpr char
   // kType` and returns its address.
@@ -267,6 +263,8 @@ class Transform {
 
  protected:
   Transform() = default;
+  // Made in the plan's Arena, which frees memory without calling destructors.
+  ~Transform() = default;
 };
 
 enum class OpResult : uint8_t {
@@ -292,7 +290,6 @@ enum class OpResult : uint8_t {
 // Finish().
 class Operator {
  public:
-  virtual ~Operator();
   Operator(const Operator&) = delete;
   Operator& operator=(const Operator&) = delete;
 
@@ -322,9 +319,7 @@ class Operator {
   }
 
   // Why Execute() or Finish() returned kError.
-  virtual base::Status status(const OperatorState&) const {
-    return base::OkStatus();
-  }
+  virtual base::Status status(const OperatorState&) const;
 
   // Identifies the concrete class. Each class has a `static constexpr char
   // kType` and returns its address.
@@ -338,6 +333,8 @@ class Operator {
 
  protected:
   Operator() = default;
+  // Made in the plan's Arena, which frees memory without calling destructors.
+  ~Operator() = default;
 };
 
 }  // namespace perfetto::trace_processor::core::exec

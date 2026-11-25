@@ -168,22 +168,23 @@ Result Accumulate(const std::vector<int64_t>& parent,
   RowSource source(parent, value, chunk_rows, std::move(order));
   // Ids become node numbers before anything else sees them.
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
+  ops.push_back(test::TestArena().New<TreeNumberNodes>(0u, 1u));
   if (!already_ordered) {
     if (up) {
-      ops.push_back(std::make_unique<TreeChildFirst>(3, 4));
+      ops.push_back(test::TestArena().New<TreeChildFirst>(3u, 4u));
     } else {
-      ops.push_back(std::make_unique<TreeParentFirst>(3, 4));
+      ops.push_back(test::TestArena().New<TreeParentFirst>(3u, 4u));
     }
   }
   TreeAccumulateSpec spec{3, 4, test::InArena<AggregateCall>({Sum(2)})};
   if (up) {
-    ops.push_back(std::make_unique<TreeAccumulateUp>(test::TestArena(), spec));
+    ops.push_back(
+        test::TestArena().New<TreeAccumulateUp>(test::TestArena(), spec));
   } else {
     ops.push_back(
-        std::make_unique<TreeAccumulateDown>(test::TestArena(), spec));
+        test::TestArena().New<TreeAccumulateDown>(test::TestArena(), spec));
   }
-  Pipeline pipeline(source, std::move(ops));
+  Pipeline pipeline(test::TestArena(), source, ops);
 
   std::unique_ptr<OperatorState> state =
       pipeline.MakeState(test::TestContext());

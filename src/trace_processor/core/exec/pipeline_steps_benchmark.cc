@@ -107,9 +107,9 @@ void Run(benchmark::State& state,
   std::vector<Pipeline::Step> steps = make(arena);
   if (!steps.empty()) {
     steps.insert(steps.begin(),
-                 std::make_unique<Expand>(arena.CopySpan<uint32_t>({kParent})));
+                 arena.New<Expand>(arena.CopySpan<uint32_t>({kParent})));
   }
-  Pipeline pipeline(scan, std::move(steps));
+  Pipeline pipeline(arena, scan, steps);
   std::unique_ptr<OperatorState> run = pipeline.MakeState(context);
   RowBatch scratch;
   for (auto _ : state) {
@@ -145,17 +145,17 @@ BENCHMARK(BM_StepsScanBackwards)->Apply(Sizes);
 void BM_StepsSortDescending(benchmark::State& state) {
   Run(state, false, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<Sort>(
-        SortSpec{arena.CopySpan<SortKey>({{kId, true}})}));
+    steps.push_back(
+        arena.New<Sort>(SortSpec{arena.CopySpan<SortKey>({{kId, true}})}));
     return steps;
   });
 }
 BENCHMARK(BM_StepsSortDescending)->Apply(Sizes);
 
 void BM_StepsTreeNumberNodes(benchmark::State& state) {
-  Run(state, false, ReadDirection::kForwards, [](core::Arena&) {
+  Run(state, false, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<TreeNumberNodes>(kId, kParent));
+    steps.push_back(arena.New<TreeNumberNodes>(kId, kParent));
     return steps;
   });
 }
@@ -164,8 +164,8 @@ BENCHMARK(BM_StepsTreeNumberNodes)->Apply(Sizes);
 void BM_StepsTreeAccumulateDown(benchmark::State& state) {
   Run(state, false, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<TreeNumberNodes>(kId, kParent));
-    steps.push_back(std::make_unique<TreeAccumulateDown>(
+    steps.push_back(arena.New<TreeNumberNodes>(kId, kParent));
+    steps.push_back(arena.New<TreeAccumulateDown>(
         arena,
         TreeAccumulateSpec{kNode, kParentNode,
                            arena.CopySpan<AggregateCall>(
@@ -178,8 +178,8 @@ BENCHMARK(BM_StepsTreeAccumulateDown)->Apply(Sizes);
 void BM_StepsTreeAccumulateUp(benchmark::State& state) {
   Run(state, true, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<TreeNumberNodes>(kId, kParent));
-    steps.push_back(std::make_unique<TreeAccumulateUp>(
+    steps.push_back(arena.New<TreeNumberNodes>(kId, kParent));
+    steps.push_back(arena.New<TreeAccumulateUp>(
         arena,
         TreeAccumulateSpec{kNode, kParentNode,
                            arena.CopySpan<AggregateCall>(
@@ -192,8 +192,8 @@ BENCHMARK(BM_StepsTreeAccumulateUp)->Apply(Sizes);
 void BM_StepsTreeKeyPaths(benchmark::State& state) {
   Run(state, false, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<TreeNumberNodes>(kId, kParent));
-    steps.push_back(std::make_unique<TreeKeyPaths>(TreeKeyPathsSpec{
+    steps.push_back(arena.New<TreeNumberNodes>(kId, kParent));
+    steps.push_back(arena.New<TreeKeyPaths>(TreeKeyPathsSpec{
         kNode, kParentNode, arena.CopySpan<uint32_t>({kValue})}));
     return steps;
   });
@@ -202,10 +202,10 @@ BENCHMARK(BM_StepsTreeKeyPaths)->Apply(Sizes);
 
 // A column already of the type asserted passes through unchanged.
 void BM_StepsAssertTypeAsIs(benchmark::State& state) {
-  Run(state, false, ReadDirection::kForwards, [](core::Arena&) {
+  Run(state, false, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<AssertType>(
-        kValue, AssertTypeTarget(Int64{}), "value"));
+    steps.push_back(
+        arena.New<AssertType>(kValue, AssertTypeTarget(Int64{}), "value"));
     return steps;
   });
 }
@@ -213,10 +213,10 @@ BENCHMARK(BM_StepsAssertTypeAsIs)->Apply(Sizes);
 
 // A narrower integer column is widened into one of the type asserted.
 void BM_StepsAssertTypeWiden(benchmark::State& state) {
-  Run(state, false, ReadDirection::kForwards, [](core::Arena&) {
+  Run(state, false, ReadDirection::kForwards, [](core::Arena& arena) {
     std::vector<Pipeline::Step> steps;
-    steps.push_back(std::make_unique<AssertType>(
-        kSmall, AssertTypeTarget(Int64{}), "small"));
+    steps.push_back(
+        arena.New<AssertType>(kSmall, AssertTypeTarget(Int64{}), "small"));
     return steps;
   });
 }

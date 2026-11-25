@@ -115,8 +115,8 @@ std::vector<int64_t> DrainValues(const Source& source) {
 TEST(BreakerTest, ServesOnlyOnceTheWholeInputIsIn) {
   ArraySource source(Sequence(kMaxBatchRows * 2 + 7));
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<Reverse>());
-  Pipeline reverse(source, std::move(ops));
+  ops.push_back(test::TestArena().New<Reverse>());
+  Pipeline reverse(test::TestArena(), source, ops);
 
   std::vector<int64_t> values = DrainValues(reverse);
   ASSERT_EQ(values.size(), kMaxBatchRows * 2u + 7u);
@@ -130,9 +130,9 @@ TEST(BreakerTest, ConsecutiveBreakersDrainAndRewindInOnePipeline) {
   auto expected = Sequence(kMaxBatchRows * 2 + 7);
   ArraySource source(expected);
   std::vector<Pipeline::Step> ops;
-  ops.push_back(std::make_unique<Reverse>());
-  ops.push_back(std::make_unique<Reverse>(0));
-  Pipeline pipeline(source, std::move(ops));
+  ops.push_back(test::TestArena().New<Reverse>());
+  ops.push_back(test::TestArena().New<Reverse>(0u));
+  Pipeline pipeline(test::TestArena(), source, ops);
   RowCursor cursor(pipeline);
   // Restart while a breaker still has buffered output to serve.
   ASSERT_TRUE(cursor.Open());
