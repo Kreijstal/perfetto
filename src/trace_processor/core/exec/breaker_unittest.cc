@@ -18,7 +18,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <memory>
 #include <utility>
 #include <vector>
 
@@ -30,7 +29,7 @@
 #include "src/trace_processor/core/exec/pipeline.h"
 #include "src/trace_processor/core/exec/row_batch.h"
 #include "src/trace_processor/core/exec/row_cursor.h"
-#include "src/trace_processor/core/exec/run_held.h"
+#include "src/trace_processor/core/exec/run_vector.h"
 #include "src/trace_processor/core/exec/selection.h"
 #include "src/trace_processor/core/exec/test_utils.h"
 #include "test/gtest_and_gmock.h"
@@ -56,12 +55,11 @@ class Reverse final : public Breaker {
   uint32_t column_;
 
   struct State : Breaker::State {
-    ~State() override;
-    Held<std::vector<int64_t>> values{this};
-    RunValue<uint32_t> served{this};
+    RunVector<int64_t> values;
+    uint32_t served{};
   };
 
-  Breaker::State* CreateState(Context& context) const override {
+  OperatorState* NewState(Context& context) const override {
     return context.Make<State>();
   }
   bool Consume(const RowBatch& in, Breaker::State& state) const override {
@@ -69,10 +67,10 @@ class Reverse final : public Breaker {
     for (uint32_t row = 0; row < in.size(); ++row) {
       int64_t value = in.Value<int64_t>(column_, row);
       if (value < 0) {
-        s.context->Fail(base::ErrStatus("negative value"));
+        s.context().Fail(base::ErrStatus("negative value"));
         return false;
       }
-      s.values.push_back(value);
+      s.values.push_back(s, value);
     }
     return true;
   }
@@ -83,14 +81,14 @@ class Reverse final : public Breaker {
   }
   bool Serve(RowBatch& out, Breaker::State& state) const override {
     State& s = state.Cast<State>();
-    auto rows = static_cast<uint32_t>(s.values.size());
+    uint32_t rows = s.values.size();
     if (s.served == rows) {
       return false;
     }
     uint32_t count = std::min(kMaxBatchRows, rows - s.served);
     out.Reset();
     // In a buffer, as the state can go before the batch does.
-    ColumnBuffer buffer = s.context->TakeBuffer(sizeof(int64_t));
+    ColumnBuffer buffer = s.context().TakeBuffer(sizeof(int64_t));
     int64_t* values = buffer.chunk().Values<int64_t>();
     std::copy_n(s.values.data() + s.served, count, values);
     out.AddColumn(ColumnView::Reference(StorageType{Int64{}}, values),
@@ -100,8 +98,6 @@ class Reverse final : public Breaker {
     return true;
   }
 };
-
-Reverse::State::~State() = default;
 
 std::vector<int64_t> DrainValues(const Source& source) {
   std::vector<int64_t> values;

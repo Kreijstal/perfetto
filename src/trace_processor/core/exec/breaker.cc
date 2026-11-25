@@ -16,34 +16,24 @@
 
 #include "src/trace_processor/core/exec/breaker.h"
 
-#include <memory>
-
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
 
 namespace perfetto::trace_processor::core::exec {
-
-Breaker::State::~State() = default;
-
-OperatorState* Breaker::NewState(Context& context) const {
-  State* state = CreateState(context);
-  state->context = &context;
-  return state;
-}
 
 OpResult Breaker::Execute(const RowBatch& in,
                           RowBatch& out,
                           OperatorState& state) const {
   out.Reset();
   State& s = state.Cast<State>();
-  return !s.context->failed() && Consume(in, s) ? OpResult::kNeedMoreInput
-                                                : OpResult::kError;
+  return !s.context().failed() && Consume(in, s) ? OpResult::kNeedMoreInput
+                                                 : OpResult::kError;
 }
 
 OpResult Breaker::Finish(RowBatch& out, OperatorState& state) const {
   out.Reset();
   State& s = state.Cast<State>();
-  if (s.context->failed()) {
+  if (s.context().failed()) {
     return OpResult::kError;
   }
   if (!s.filled) {
@@ -55,7 +45,7 @@ OpResult Breaker::Finish(RowBatch& out, OperatorState& state) const {
   if (Serve(out, s)) {
     return OpResult::kHaveMoreOutput;
   }
-  return s.context->failed() ? OpResult::kError : OpResult::kNeedMoreInput;
+  return s.context().failed() ? OpResult::kError : OpResult::kNeedMoreInput;
 }
 
 }  // namespace perfetto::trace_processor::core::exec

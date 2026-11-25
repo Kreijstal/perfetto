@@ -17,7 +17,6 @@
 #include "src/trace_processor/core/exec/sort.h"
 
 #include <cstdint>
-#include <memory>
 #include <utility>
 #include <vector>
 

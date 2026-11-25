@@ -20,7 +20,6 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
-#include <memory>
 #include <numeric>
 #include <optional>
 #include <utility>
@@ -43,10 +42,9 @@
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
 #include "src/trace_processor/core/exec/row_store.h"
-#include "src/trace_processor/core/exec/run_held.h"
+#include "src/trace_processor/core/exec/run_vector.h"
 #include "src/trace_processor/core/exec/selection.h"
 #include "src/trace_processor/core/util/arena.h"
-#include "src/trace_processor/core/util/bit_vector.h"
 #include "src/trace_processor/util/sort.h"
 
 namespace perfetto::trace_processor::core::exec {
@@ -57,11 +55,11 @@ namespace {
 // a run of indices rather than reaching for the heap once a region.
 struct Regions {
   uint32_t operands = 0;
-  std::vector<Ts> starts;
-  std::vector<Ts> ends;
-  std::vector<uint32_t> rows;
+  RunVector<Ts> starts;
+  RunVector<Ts> ends;
+  RunVector<uint32_t> rows;
 
-  uint32_t size() const { return static_cast<uint32_t>(starts.size()); }
+  uint32_t size() const { return starts.size(); }
   const uint32_t* RowsOf(uint32_t i) const {
     return rows.data() + static_cast<size_t>(i) * operands;
   }
@@ -70,18 +68,13 @@ struct Regions {
     ends.clear();
     rows.clear();
   }
-  void EndRun() {
-    EndRunOf(&starts);
-    EndRunOf(&ends);
-    EndRunOf(&rows);
-  }
   // Adds a region covering [start, end) whose rows are `from`, which may be
   // null when none are known yet.
-  uint32_t* Push(Ts start, Ts end, const uint32_t* from) {
-    starts.push_back(start);
-    ends.push_back(end);
-    size_t at = rows.size();
-    rows.resize(at + operands, 0);
+  uint32_t* Push(Ts start, Ts end, const uint32_t* from, OperatorState& owner) {
+    starts.push_back(owner, start);
+    ends.push_back(owner, end);
+    uint32_t at = rows.size();
+    rows.push_back_multiple(owner, 0, operands);
     uint32_t* to = rows.data() + at;
     if (from) {
       std::copy(from, from + operands, to);
@@ -90,67 +83,52 @@ struct Regions {
   }
 };
 
-class IntersectState : public HeldState {
- public:
-  ~IntersectState() override;
-
-  std::vector<OperatorState*> operand_states;
-  // What the bounds of the regions served are written in, which no operand
-  // owns.
-  Context* context = nullptr;
+struct IntersectState : OperatorState {
+  // By operand.
+  core::ArenaSpan<OperatorState*> operand_states;
 
   // The operands' intervals, read in full.
   // Shared by all operands, so a key has the same number in each of them.
   // This only works if their key types match.
-  Held<GroupTable> group_table{this};
+  GroupTable group_table;
   // Per operand, its intervals by lane. A key with no lane in some operand
   // covers nothing, so only keys every operand has produce regions.
-  Held<RunEach<std::unique_ptr<CollectedLanes>>> lanes{this};
+  core::ArenaSpan<CollectedLanes> lanes;
 
   // The regions, computed once and then served.
-  RunValue<bool> computed{this, false};
-  Held<Regions> regions{this};
-  RunValue<uint32_t> served{this};
+  bool computed = false;
+  Regions regions;
+  uint32_t served = 0;
   // One gathered batch per operand.
-  Held<RunEach<RowBatch>> gathered{this};
+  core::ArenaSpan<RowBatch*> gathered;
+  BoundsColumns bounds;
 
-  // Buffers reused across calls to avoid allocating: nothing in them outlives
-  // the call which fills them.
+  // Memory reused across calls: nothing in it outlives the call which fills
+  // it.
   struct Scratch {
     // The regions of one key, before and after narrowing by an operand.
     Regions running;
     Regions narrowed;
     // The order in which a key's operands narrow its regions.
-    std::vector<uint32_t> order;
-    // The intervals of one operand overlapping a region.
-    std::vector<Interval> overlaps;
-    // Per operand, the row indices a gather reads.
-    std::vector<std::vector<uint32_t>> gather_rows;
+    core::ArenaSpan<uint32_t> order;
+    // The intervals of one operand overlapping a region, in a vector as
+    // IntervalIntersector fills it.
+    std::vector<Interval>* overlaps = nullptr;
+    // Per operand, kMaxBatchRows row indices for a gather to read.
+    core::ArenaSpan<uint32_t> gather_rows;
     // Per operand, its lane of the key being narrowed.
-    std::vector<CollectedLanes::Lane> key_lanes;
-
-    void EndRun() {
-      running.EndRun();
-      narrowed.EndRun();
-      EndRunOf(&order);
-      EndRunOf(&overlaps);
-      for (std::vector<uint32_t>& rows : gather_rows) {
-        EndRunOf(&rows);
-      }
-      EndRunOf(&key_lanes);
-    }
+    core::ArenaSpan<CollectedLanes::Lane> key_lanes;
   };
-  Held<Scratch> scratch{this};
+  Scratch scratch;
 };
-
-IntersectState::~IntersectState() = default;
 
 // Narrows the regions of one key. If every operand is non-overlapping, runs a
 // fast k-pointer sweep. Otherwise, narrows through operands pairwise, smallest
 // first so the running set starts as small as it can.
-void NarrowKey(const std::vector<CollectedLanes::Lane>& groups,
-               IntersectState::Scratch& scratch,
-               Regions& out) {
+void NarrowKey(base::Span<const CollectedLanes::Lane> groups,
+               IntersectState& s) {
+  IntersectState::Scratch& scratch = s.scratch;
+  Regions& out = s.regions;
   if (std::all_of(
           groups.begin(), groups.end(),
           [](const CollectedLanes::Lane& g) { return g.nonoverlapping; })) {
@@ -160,25 +138,24 @@ void NarrowKey(const std::vector<CollectedLanes::Lane>& groups,
     }
     IntervalIntersector::IntersectNonOverlapping(
         tables, [&](uint64_t start, uint64_t end, const uint32_t* ids) {
-          out.Push(start, end, ids);
+          out.Push(start, end, ids, s);
         });
     return;
   }
 
   Regions& running = scratch.running;
   Regions& narrowed = scratch.narrowed;
-  std::vector<uint32_t>& order = scratch.order;
-  std::vector<Interval>& overlaps = scratch.overlaps;
+  uint32_t* order = scratch.order.begin();
+  std::vector<Interval>& overlaps = *scratch.overlaps;
 
   auto count = static_cast<uint32_t>(groups.size());
-  order.resize(count);
-  std::iota(order.begin(), order.end(), 0u);
-  SortByKey(order.begin(), order.end(),
+  std::iota(order, order + count, 0u);
+  SortByKey(order, order + count,
             [&](uint32_t i) { return groups[i].intervals.size(); });
 
   running.Clear();
-  for (const Interval& interval : groups[order.front()].intervals) {
-    running.Push(interval.start, interval.end, nullptr)[order.front()] =
+  for (const Interval& interval : groups[order[0]].intervals) {
+    running.Push(interval.start, interval.end, nullptr, s)[order[0]] =
         interval.id;
   }
 
@@ -194,13 +171,13 @@ void NarrowKey(const std::vector<CollectedLanes::Lane>& groups,
       intersector.FindOverlaps(running.starts[r], running.ends[r], overlaps);
       const uint32_t* from = running.RowsOf(r);
       for (const Interval& overlap : overlaps) {
-        narrowed.Push(overlap.start, overlap.end, from)[which] = overlap.id;
+        narrowed.Push(overlap.start, overlap.end, from, s)[which] = overlap.id;
       }
     }
     std::swap(running, narrowed);
   }
   for (uint32_t r = 0; r < running.size(); ++r) {
-    out.Push(running.starts[r], running.ends[r], running.RowsOf(r));
+    out.Push(running.starts[r], running.ends[r], running.RowsOf(r), s);
   }
 }
 
@@ -214,18 +191,26 @@ IntervalIntersect::IntervalIntersect(
 
 OperatorState* IntervalIntersect::NewState(Context& context) const {
   auto* state = context.Make<IntersectState>();
-  state->context = &context;
-  auto count = static_cast<uint32_t>(operands_.size());
+  uint32_t count = operands_.size();
+  state->operand_states = context.NewSpan<OperatorState*>(count);
+  state->lanes = context.NewRunSpan<CollectedLanes>(*state, count);
+  state->gathered = context.NewSpan<RowBatch*>(count);
   for (uint32_t i = 0; i < count; ++i) {
-    state->lanes.push_back(std::make_unique<CollectedLanes>(
+    state->operand_states[i] = operands_[i].source->MakeState(context);
+    state->lanes[i].Init(
         operands_[i],
-        IntervalInputName{"INTERVAL INTERSECTION", "operand", i + 1}));
+        IntervalInputName{"INTERVAL INTERSECTION", "operand", i + 1}, *state);
+    state->gathered[i] = context.NewBatch(*state);
   }
-  state->gathered.resize(count);
-  state->scratch.gather_rows.resize(count);
-  for (const CollectedInputSpec& operand : operands_) {
-    state->operand_states.push_back(operand.source->MakeState(context));
-  }
+  state->regions.operands = count;
+  state->bounds.Init(*state);
+  IntersectState::Scratch& scratch = state->scratch;
+  scratch.running.operands = count;
+  scratch.narrowed.operands = count;
+  scratch.order = context.NewSpan<uint32_t>(count);
+  scratch.overlaps = context.Own<std::vector<Interval>>();
+  scratch.gather_rows = context.NewSpan<uint32_t>(count * kMaxBatchRows);
+  scratch.key_lanes = context.NewSpan<CollectedLanes::Lane>(count);
   return state;
 }
 
@@ -240,18 +225,15 @@ bool IntervalIntersect::GetData(RowBatch& out, OperatorState& state) const {
   IntersectState& s = state.Cast<IntersectState>();
   auto count = static_cast<uint32_t>(operands_.size());
   if (!s.computed) {
-    s.regions.operands = count;
-    s.scratch.running.operands = count;
-    s.scratch.narrowed.operands = count;
     for (uint32_t i = 0; i < count; ++i) {
       // A key no earlier operand has can produce no region, so is skipped.
       uint32_t limit = i == 0 || operands_[i].lanes.key_columns.empty()
                            ? std::numeric_limits<uint32_t>::max()
                            : s.group_table.size();
-      base::Status status = s.lanes[i]->Collect(
-          *s.operand_states[i], *s.context, &s.group_table, limit);
+      base::Status status =
+          s.lanes[i].Collect(*s.operand_states[i], s, &s.group_table, limit);
       if (!status.ok()) {
-        s.context->Fail(std::move(status));
+        s.context().Fail(std::move(status));
         return false;
       }
     }
@@ -259,28 +241,27 @@ bool IntervalIntersect::GetData(RowBatch& out, OperatorState& state) const {
     // fewest of them can start one.
     uint32_t fewest = 0;
     for (uint32_t i = 1; i < count; ++i) {
-      if (s.lanes[i]->size() < s.lanes[fewest]->size()) {
+      if (s.lanes[i].size() < s.lanes[fewest].size()) {
         fewest = i;
       }
     }
-    std::vector<CollectedLanes::Lane>& lanes = s.scratch.key_lanes;
-    lanes.resize(count);
-    for (uint32_t l = 0; l < s.lanes[fewest]->size(); ++l) {
-      uint32_t number = s.lanes[fewest]->lane(l).number;
+    core::ArenaSpan<CollectedLanes::Lane> lanes = s.scratch.key_lanes;
+    for (uint32_t l = 0; l < s.lanes[fewest].size(); ++l) {
+      uint32_t number = s.lanes[fewest].lane(l).number;
       bool everywhere = true;
       for (uint32_t i = 0; i < count && everywhere; ++i) {
         if (i == fewest) {
-          lanes[i] = s.lanes[i]->lane(l);
+          lanes[i] = s.lanes[i].lane(l);
           continue;
         }
-        std::optional<uint32_t> found = s.lanes[i]->Find(number);
+        std::optional<uint32_t> found = s.lanes[i].Find(number);
         everywhere = found.has_value();
         if (everywhere) {
-          lanes[i] = s.lanes[i]->lane(*found);
+          lanes[i] = s.lanes[i].lane(*found);
         }
       }
       if (everywhere) {
-        NarrowKey(lanes, s.scratch, s.regions);
+        NarrowKey(lanes.span(), s);
       }
     }
     s.computed = true;
@@ -293,11 +274,9 @@ bool IntervalIntersect::GetData(RowBatch& out, OperatorState& state) const {
     return false;
   }
 
-  BoundsColumns bounds;
-  bounds.Take(*s.context);
-  for (uint32_t i = 0; i < count; ++i) {
-    s.scratch.gather_rows[i].resize(serving);
-  }
+  BoundsColumns& bounds = s.bounds;
+  bounds.Take(s.context());
+  uint32_t* gather_rows = s.scratch.gather_rows.begin();
   for (uint32_t row = 0; row < serving; ++row) {
     uint32_t at = s.served + row;
     bounds.ts[row] = static_cast<int64_t>(s.regions.starts[at]);
@@ -305,7 +284,7 @@ bool IntervalIntersect::GetData(RowBatch& out, OperatorState& state) const {
         static_cast<int64_t>(s.regions.ends[at] - s.regions.starts[at]);
     const uint32_t* from = s.regions.RowsOf(at);
     for (uint32_t i = 0; i < count; ++i) {
-      s.scratch.gather_rows[i][row] = from[i];
+      gather_rows[i * kMaxBatchRows + row] = from[i];
     }
   }
   s.served += serving;
@@ -313,11 +292,11 @@ bool IntervalIntersect::GetData(RowBatch& out, OperatorState& state) const {
   out.Reset();
   bounds.AddTo(&out);
   for (uint32_t i = 0; i < count; ++i) {
-    const uint32_t* rows = s.scratch.gather_rows[i].data();
-    s.lanes[i]->rows().Gather(&s.gathered[i], {rows, rows + serving},
-                              *s.context);
-    for (uint32_t c = 0; c < s.gathered[i].column_count(); ++c) {
-      out.AddColumn(s.gathered[i].column(c), s.gathered[i].buffer(c));
+    const uint32_t* rows = gather_rows + i * kMaxBatchRows;
+    RowBatch& gathered = *s.gathered[i];
+    s.lanes[i].rows().Gather(&gathered, {rows, rows + serving}, s);
+    for (uint32_t c = 0; c < gathered.column_count(); ++c) {
+      out.AddColumn(gathered.column(c), gathered.buffer(c));
     }
   }
   out.SetRowCount(serving);

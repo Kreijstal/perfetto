@@ -17,12 +17,8 @@
 #ifndef SRC_TRACE_PROCESSOR_CORE_EXEC_BREAKER_H_
 #define SRC_TRACE_PROCESSOR_CORE_EXEC_BREAKER_H_
 
-#include <memory>
-
-#include "perfetto/base/status.h"
 #include "src/trace_processor/core/exec/operator.h"
 #include "src/trace_processor/core/exec/row_batch.h"
-#include "src/trace_processor/core/exec/run_held.h"
 
 namespace perfetto::trace_processor::core::exec {
 
@@ -31,18 +27,11 @@ namespace perfetto::trace_processor::core::exec {
 // prepares the buffered data once and serves it over successive calls.
 class Breaker : public Operator {
  public:
-  struct State : HeldState {
-    State() = default;
-    ~State() override;
-
-    // What the columns served are filled in.
-    Context* context = nullptr;
-
+  struct State : OperatorState {
     // Whether Finalize() has run.
-    RunValue<bool> filled{this, false};
+    bool filled = false;
   };
 
-  OperatorState* NewState(Context&) const final;
   OpResult Execute(const RowBatch& in,
                    RowBatch& out,
                    OperatorState& state) const final;
@@ -52,8 +41,8 @@ class Breaker : public Operator {
   Breaker() = default;
   ~Breaker() = default;
 
-  // Makes the state for the buffered data, with Context::Make().
-  virtual State* CreateState(Context& context) const = 0;
+  // The state for the buffered data, made with Context::Make().
+  OperatorState* NewState(Context& context) const override = 0;
   // The sink half. Each batch of the input goes into Consume(), then Finalize()
   // runs once. Both return false on failure, after reporting why (see
   // Context::Fail()).
