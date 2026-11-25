@@ -38,6 +38,7 @@
 #include "src/trace_processor/core/exec/top_k.h"
 #include "src/trace_processor/core/exec/tree_number_nodes.h"
 #include "src/trace_processor/core/exec/tree_order.h"
+#include "src/trace_processor/core/util/arena.h"
 
 namespace perfetto::trace_processor::pipeline {
 namespace ex = core::exec;
@@ -60,51 +61,62 @@ void Describe(const ex::Pipeline::Step& step, ex::StepColumns* out) {
 void PlaceExpands(std::vector<uint32_t> sparse,
                   const std::vector<uint32_t>* outputs,
                   LoweringContext::SparseOutputs mode,
+                  core::Arena& arena,
                   std::vector<ex::Pipeline::Step>* steps) {
   if (sparse.empty()) {
     return;
   }
   std::vector<ex::Pipeline::Step> placed;
   for (ex::Pipeline::Step& step : *steps) {
-    std::vector<uint32_t> expand;
-    if (std::holds_alternative<std::unique_ptr<ex::Operator>>(step)) {
-      expand = std::move(sparse);
-      sparse.clear();
-    } else {
-      ex::StepColumns columns;
-      Describe(step, &columns);
-      for (auto it = sparse.begin(); it != sparse.end();) {
-        bool reads = std::find(columns.reads.begin(), columns.reads.end(),
-                               *it) != columns.reads.end();
-        bool lent =
-            std::find(columns.reads_sparse.begin(), columns.reads_sparse.end(),
-                      *it) != columns.reads_sparse.end();
-        if (reads && !lent) {
-          expand.push_back(*it);
-          it = sparse.erase(it);
-        } else {
-          ++it;
+    if (!sparse.empty()) {
+      auto expand =
+          arena.NewSpan<uint32_t>(static_cast<uint32_t>(sparse.size()));
+      uint32_t count = 0;
+      if (std::holds_alternative<std::unique_ptr<ex::Operator>>(step)) {
+        for (uint32_t column : sparse) {
+          expand[count++] = column;
+        }
+        sparse.clear();
+      } else {
+        ex::StepColumns columns;
+        Describe(step, &columns);
+        for (auto it = sparse.begin(); it != sparse.end();) {
+          bool reads = std::find(columns.reads.begin(), columns.reads.end(),
+                                 *it) != columns.reads.end();
+          bool lent = std::find(columns.reads_sparse.begin(),
+                                columns.reads_sparse.end(),
+                                *it) != columns.reads_sparse.end();
+          if (reads && !lent) {
+            expand[count++] = *it;
+            it = sparse.erase(it);
+          } else {
+            ++it;
+          }
         }
       }
-    }
-    if (!expand.empty()) {
-      placed.emplace_back(std::make_unique<ex::Expand>(std::move(expand)));
+      if (count != 0) {
+        expand.Shrink(count);
+        placed.emplace_back(std::make_unique<ex::Expand>(expand));
+      }
     }
     placed.push_back(std::move(step));
   }
-  if (outputs && mode == LoweringContext::SparseOutputs::kLend) {
+  if (sparse.empty() ||
+      (outputs && mode == LoweringContext::SparseOutputs::kLend)) {
     *steps = std::move(placed);
     return;
   }
-  std::vector<uint32_t> expand;
+  auto expand = arena.NewSpan<uint32_t>(static_cast<uint32_t>(sparse.size()));
+  uint32_t count = 0;
   for (uint32_t column : sparse) {
     if (!outputs ||
         std::find(outputs->begin(), outputs->end(), column) != outputs->end()) {
-      expand.push_back(column);
+      expand[count++] = column;
     }
   }
-  if (!expand.empty()) {
-    placed.emplace_back(std::make_unique<ex::Expand>(std::move(expand)));
+  if (count != 0) {
+    expand.Shrink(count);
+    placed.emplace_back(std::make_unique<ex::Expand>(expand));
   }
   *steps = std::move(placed);
 }
@@ -392,10 +404,30 @@ const Bindings::Dataframe& Lowering::QueryDataframe(
   return *dataframe;
 }
 
+core::Arena& Lowering::arena() const {
+  return plan_->out_->arena_;
+}
+
+core::ArenaSpan<const core::dataframe::Column*> Lowering::KeepColumns(
+    const std::vector<std::shared_ptr<const core::dataframe::Column>>&
+        columns) {
+  auto kept = arena().NewSpan<const core::dataframe::Column*>(
+      static_cast<uint32_t>(columns.size()));
+  for (uint32_t i = 0; i < columns.size(); ++i) {
+    kept[i] = columns[i].get();
+    KeepAlive(columns[i]);
+  }
+  return kept;
+}
+
+void Lowering::KeepAlive(std::shared_ptr<const void> object) {
+  plan_->out_->kept_alive_.push_back(std::move(object));
+}
+
 std::unique_ptr<ex::Pipeline> Lowering::Build(
     const std::vector<uint32_t>* outputs) {
   PlaceExpands(std::move(sparse_columns_), outputs, context().sparse_outputs,
-               &operators_);
+               arena(), &operators_);
   SetUnreadColumns(*source_columns_, outputs, &operators_);
   return std::make_unique<ex::Pipeline>(*input_, std::move(operators_));
 }

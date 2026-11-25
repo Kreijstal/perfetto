@@ -35,6 +35,7 @@
 #include "src/trace_processor/core/exec/pipeline.h"
 #include "src/trace_processor/core/exec/row_batch.h"
 #include "src/trace_processor/core/exec/tree_number_nodes.h"
+#include "src/trace_processor/core/util/arena.h"
 
 namespace perfetto::trace_processor::core::exec {
 namespace {
@@ -102,12 +103,14 @@ void Run(benchmark::State& state, const Source& source, uint32_t rows) {
 
 // Numbering alone, to compare the ordering against.
 void BM_TreeOrderNumberOnly(benchmark::State& state) {
+  core::Arena arena;
   StringPool pool;
   auto rows = static_cast<uint32_t>(state.range(0));
   dataframe::Dataframe df =
       BuildTree(rows, static_cast<Arrival>(state.range(1)), &pool);
-  DataframeScan scan({df.shared_column(0), df.shared_column(1)}, df.row_count(),
-                     ReadDirection::kForwards);
+  DataframeScan scan(
+      arena.CopySpan<const dataframe::Column*>({&df.column(0), &df.column(1)}),
+      df.row_count(), ReadDirection::kForwards);
   std::vector<Pipeline::Step> ops;
   ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
   Pipeline pipeline(scan, std::move(ops));
@@ -115,12 +118,14 @@ void BM_TreeOrderNumberOnly(benchmark::State& state) {
 }
 
 void BM_TreeParentFirst(benchmark::State& state) {
+  core::Arena arena;
   StringPool pool;
   auto rows = static_cast<uint32_t>(state.range(0));
   dataframe::Dataframe df =
       BuildTree(rows, static_cast<Arrival>(state.range(1)), &pool);
-  DataframeScan scan({df.shared_column(0), df.shared_column(1)}, df.row_count(),
-                     ReadDirection::kForwards);
+  DataframeScan scan(
+      arena.CopySpan<const dataframe::Column*>({&df.column(0), &df.column(1)}),
+      df.row_count(), ReadDirection::kForwards);
   std::vector<Pipeline::Step> ops;
   ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
   ops.push_back(std::make_unique<TreeParentFirst>(2, 3));
@@ -129,12 +134,14 @@ void BM_TreeParentFirst(benchmark::State& state) {
 }
 
 void BM_TreeChildFirst(benchmark::State& state) {
+  core::Arena arena;
   StringPool pool;
   auto rows = static_cast<uint32_t>(state.range(0));
   dataframe::Dataframe df =
       BuildTree(rows, static_cast<Arrival>(state.range(1)), &pool);
-  DataframeScan scan({df.shared_column(0), df.shared_column(1)}, df.row_count(),
-                     ReadDirection::kForwards);
+  DataframeScan scan(
+      arena.CopySpan<const dataframe::Column*>({&df.column(0), &df.column(1)}),
+      df.row_count(), ReadDirection::kForwards);
   std::vector<Pipeline::Step> ops;
   ops.push_back(std::make_unique<TreeNumberNodes>(0, 1));
   ops.push_back(std::make_unique<TreeChildFirst>(2, 3));
