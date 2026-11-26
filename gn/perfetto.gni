@@ -502,9 +502,11 @@ declare_args() {
   perfetto_amalgamated_sdk = false
 }
 
-if (is_win) {
+if (is_msvc) {
   # clang-cl
   perfetto_isystem_cflag = "/I"
+} else if (is_mingw) {
+  perfetto_isystem_cflag = "-I"
 } else {
   perfetto_isystem_cflag = "-isystem"
 }

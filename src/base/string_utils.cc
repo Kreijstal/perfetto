@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <limits>
 
 #if PERFETTO_BUILDFLAG(PERFETTO_OS_APPLE)
 #include <xlocale.h>

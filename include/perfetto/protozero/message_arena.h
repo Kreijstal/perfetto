@@ -66,7 +66,10 @@ class PERFETTO_EXPORT_COMPONENT MessageArena {
   // but could happen if some client does some overly clever std::move() trick).
   void Reset() {
     PERFETTO_DCHECK(!blocks_.empty());
-    blocks_.resize(1);
+    auto first = blocks_.begin();
+    auto after_first = first;
+    if (++after_first != blocks_.end())
+      blocks_.erase_after(first, blocks_.end());
     auto& block = blocks_.front();
     block.entries = 0;
     PERFETTO_ASAN_POISON(block.storage, sizeof(block.storage));

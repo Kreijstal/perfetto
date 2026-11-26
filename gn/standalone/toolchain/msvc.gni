@@ -15,7 +15,7 @@
 # We should never get in here by accident from the Chromium tree.
 assert(!defined(build_with_chromium) || !build_with_chromium)
 
-if (is_win_host) {
+if (is_msvc) {
   _find_msvc_out = exec_script("win_find_msvc.py", [], "list lines")
 
   # The output looks like this (without the line number "N:" part):

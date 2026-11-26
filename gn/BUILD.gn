@@ -337,7 +337,7 @@ config("protobuf_gen_config") {
       "-Wno-undef",
     ]
   }
-  if (!is_clang && is_win) {
+  if (!is_clang && is_msvc) {
     # MSVC
     cflags += [
       "/wd4838",  # conversion from 'unsigned long' to 'int' requires a
