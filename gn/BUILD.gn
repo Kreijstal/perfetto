@@ -17,6 +17,7 @@ import("perfetto_android_sdk.gni")
 import("perfetto_python.gni")
 import("pkg_config.gni")
 import("proto_library.gni")
+import("//v8/system_v8/args.gni")
 
 if (perfetto_root_path == "//") {
   import("//gn/standalone/sanitizers/vars.gni")
@@ -41,7 +42,7 @@ action("gen_buildflags") {
   gen_header_path = "$buildflag_gen_dir_/perfetto_build_flags.h"
 
   perfetto_component_build = false
-  if (defined(is_component_build) && is_component_build) {
+  if (defined(is_component_build) && is_component_build && !use_system_v8) {
     perfetto_component_build = true
   }
   perfetto_force_dlog_on = perfetto_force_dlog == "on"
