@@ -27,17 +27,17 @@ import {DetailsShell} from '../../widgets/details_shell';
 import {GridLayout} from '../../widgets/grid_layout';
 import {Section} from '../../widgets/section';
 import {Tree, TreeNode} from '../../widgets/tree';
-import {Timestamp} from '../../components/widgets/timestamp';
-import {DurationWidget} from '../../components/widgets/duration';
+import {Timestamp} from '../widgets/timestamp';
+import {DurationWidget} from '../widgets/duration';
 import type {TrackEventSelection} from '../../public/selection';
-import {hasArgs, renderArguments} from '../../components/details/args';
-import {asArgSetId} from '../../components/sql_utils/core_types';
-import {type ArgsDict, getArgs} from '../../components/sql_utils/args';
+import {hasArgs, renderArguments} from '../details/args';
+import {asArgSetId} from '../sql_utils/core_types';
+import {type ArgsDict, getArgs} from '../sql_utils/args';
 import {
   type YMode,
   counterDisplayUnit,
   counterValueExpression,
-} from '../../components/tracks/counter_track';
+} from './counter_track';
 
 interface CounterDetails {
   // The "left" timestamp of the counter sample T(N)
